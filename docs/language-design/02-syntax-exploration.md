@@ -2,8 +2,8 @@
 
 **Version:** 0.3
 **Phase:** 2 — Language Research & Design (exploration artifact supporting milestone 2.2)
-**Status:** 🔨 Draft — **no base style selected**
-**Gating note:** Milestone 2.2 is **not** marked started until `01-language-philosophy.md` v0.2 is approved by the owner.
+**Status:** ✅ **Base style selected: Style C (Hybrid Natural)** — owner decision D-2, Dec 2026
+**Gating note:** Milestone 2.2 still awaits approval of `01-language-philosophy.md` v0.2 (decision D-1).
 
 > **What changed from v0.2:** bare identifiers removed from Style C (explicit `Student.id` everywhere; §9 box re-checked honestly) · `unsafe php { }` semantics defined once (raw PHP passthrough) and applied identically in all three styles · Scenario 6 made genuinely atomic (fetch + row lock inside the transaction; stale-read claim corrected; Style A return type fixed; InnoDB noted) · `decimal` policy replaces the bcmath assumption (vendored pure-PHP fallback + small-helper rule for NFR-01/NFR-04) · CSRF rewritten per context (REST cookie / REST App Passwords / admin forms / AJAX) + mass-assignment rule · capability claims corrected (`read` is core; no registry; compile-time rule defined) · Axis A (declaration surface) and Axis D (container) scored separately in §6, with §7 borrows mapped to axis evidence · small fixes (model fields, `page`, `show_in_rest`, `blogdescription`, Style A Gutenberg/admin syntax, `escape.html` wrapper note, whitelist maintainer) · Safety scored equally across styles with a style-independence note · overlap/soft-lead note added · every §9 box re-checked.
 
@@ -1204,7 +1204,7 @@ endpoint GET "/students" { … }
 | # | Decision | Options | Evidence needed / notes |
 |---|----------|---------|--------------------------|
 | **D-1** | Approve `01-language-philosophy.md` v0.2 | approve / revise | **Gates everything** — 2.2 cannot start until this passes |
-| **D-2** | Base style | **C** (provisional recommendation, 86) · B (83) · A (65) · hybrid | §6 scores are soft (overlapping criteria); usability testing beats arithmetic |
+| **D-2** | Base style | ✅ **DECIDED: Style C (Hybrid Natural)** — provisional base, Dec 2026 | §6 scores (C=86); borrows from B per §7 mapping; usability testing remains the standing falsifier |
 | **D-3** | WPX API naming convention | `snake_case` (A, C) · `camelCase` (B) | WP/PHP symbols stay untouched either way (OQ-1 resolved) |
 | **D-4** | Declaration surface | attributes `#[…]` (A, Axis-A mean 3.75) · `key = value` (B, 4.00) · `key: value` (C, 4.50) | Axis A §6.2 — may be mixed with a chosen base |
 | **D-5** | Container | required `plugin { }` (C, Axis-D mean 4.50) · module files (B, 3.75) · free files (A, 3.25) | Axis D §6.3 — affects whole-plugin overview vs flexibility |
@@ -1233,13 +1233,13 @@ endpoint GET "/students" { … }
 | Small fixes: `status`/`created_at` in model · `page` defined in B/C · `show_in_rest` with `rest_base` · `blogdescription` · Style A Gutenberg `$attributes[...]` · Style A adminPage syntax · `escape.html` noted as WPX wrapper · whitelist maintainer defined (§4.5) | ✅ |
 | Safety scored equally with style-independence note; Natural/Readability/Structured overlap + soft-lead note added | ✅ |
 | Every §9 box re-checked against the v0.3 text | ✅ |
-| **Base style selected** | ❌ **not done — deliberately** (D-2 pending) |
+| **Base style selected** | ✅ **Style C (Hybrid Natural)** — owner decision D-2 |
 | **`01-language-philosophy.md` v0.2 approved** | ❌ **not done — gates 2.2** |
 | **2.2 Syntax Design file written** | ❌ **deliberately withheld** until a base style is picked |
 | Milestone 2.2 marked started | ❌ **not until 01 is approved** |
 
 ---
 
-*Next: owner approves 01 → makes decisions D-1…D-13 → milestone 2.2 (Syntax Design) begins with a chosen base style.*
+*Next: owner approves 01 (D-1) → remaining decisions D-3…D-13 → milestone 2.2 (Syntax Design) begins on the selected **Style C** base.*
 
 *See also: [01-language-philosophy.md](01-language-philosophy.md) · [../../PROGRESS.md](../../PROGRESS.md) · [../../ROADMAP.md](../../ROADMAP.md)*
