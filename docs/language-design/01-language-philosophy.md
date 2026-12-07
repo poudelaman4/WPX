@@ -1,174 +1,182 @@
 # WPX Language Design — 2.1 Language Philosophy
 
-**Version:** 0.1 (Draft for Approval)
+**Version:** 0.2 (Revised after external review)
 **Phase:** 2 — Language Research & Design
-**Status:** 🔨 Draft
-**Resolves:** D-01 (syntax direction — recommendation)
+**Status:** 🔨 Draft v0.2
+**Supersedes:** v0.1 (lexical-rules-first approach)
 
-> This document establishes the philosophical foundation all later syntax and semantic decisions must follow. If a later design choice contradicts this document, either the choice or this document must change — explicitly.
-
----
-
-## 1. Design Tension: The Three Audiences
-
-WPX must serve three audiences simultaneously. Every philosophy decision is a negotiated balance among them:
-
-| Audience | Value they optimize for | Fear |
-|----------|------------------------|------|
-| Beginner ("Plugin Builder") | Readability, fewer concepts, safe defaults | "I don't understand what this symbol means" |
-| Professional ("Agency Dev") | Consistency, predictability, speed | "The language does surprising things" |
-| Advanced ("Full-Stack Builder") | Power, escape hatches, zero ceilings | "The language is a toy / I'm trapped" |
-
-**Philosophy #0 — No audience is sacrificed.** When interests conflict, we favor *clarity without removing power*: advanced capabilities must exist, but simple things must stay simple.
+> **What changed in v0.2:** v0.1 read like a compiler design document. This revision puts **developer experience first**, adopts the review's five character traits, and defers all individual keyword decisions (`$name`, `fn`, etc.) until they can be judged on *complete, real-world examples* — not isolated tokens.
 
 ---
 
-## 2. Declarative vs. Imperative
+## 1. How WPX Should Feel
 
-### Decision: **Hybrid — "declarative where WordPress is declarative, imperative where logic is imperative."**
+# Natural · Structured · Powerful · Predictable · Familiar
 
-WordPress itself has two natures, and WPX mirrors them:
-
-| WordPress reality | WPX style | Example constructs |
-|-------------------|-----------|--------------------|
-| "What" registrations (CPT, REST route, hook, admin page, model) | **Declarative** | `model`, `endpoint`, `postType`, `adminPage`, `hook` |
-| "How" business logic (conditions, loops, algorithms, orchestration) | **Imperative** | `fn`, `if/else`, `for/while`, classes |
-
-### Rationale
-
-- Registering 5 things in WordPress is 5 *declarations* — forcing imperative registration code is exactly the boilerplate WPX exists to remove.
-- Business logic written in a forced-declarative style becomes unreadable and limited (the "toy language" trap).
-- This maps directly to the compilation model: declarative blocks become **generation directives** in WPIR; imperative code becomes **transliterated** PHP.
-
-### Consequence for the language
-
-> **Rule D-1:** A WPX program is a *sequence of declarations and function definitions at the top level*. Execution flow lives inside functions. Top-level imperative statements are a compile error (except configuration expressions).
-
-This keeps the "shape" of every WPX file predictable — a property beginners benefit from and professionals appreciate.
+| Trait | Meaning in WPX |
+|-------|----------------|
+| **Natural** | Code communicates its purpose clearly. A developer reads WPX almost like instructions describing what their WordPress application should do. |
+| **Structured** | Similar operations follow consistent patterns. If endpoints are declared one way, every endpoint is declared that way. |
+| **Powerful** | Developers have full control when they need it — native PHP, JS, React, and WordPress APIs are always reachable. |
+| **Predictable** | No hidden behavior and no surprising automatic operations. What you read is what runs. |
+| **Familiar** | Borrow good ideas from existing languages without blindly copying their syntax. |
 
 ---
 
-## 3. Beginner-Friendly vs. Advanced Syntax
+## 2. The Reader-First Principle
 
-### Decision: **Progressive disclosure — one obvious way for the simple case; explicit opt-in for power.**
+> **A developer should be able to read WPX code almost like instructions describing what their WordPress application should do.**
 
-| Principle | Meaning | Example |
-|-----------|---------|---------|
-| **Common case = short** | The 80% task should need the fewest tokens | `model Student { ... }` |
-| **Power = explicit** | Advanced/unsafe features must *look* different so readers know | `unsafe { php.call(...) }` vs. plain calls |
-| **No hidden magic** | Nothing happens that a reader can't predict from the source | No implicit coercion, no auto-global injection without syntax showing it |
-| **Errors teach** | Diagnostics explain the fix, not just the failure | "Did you mean `escape.html(value)`?" |
-
-### The "regex test"
-
-A beginner should read this and roughly understand it:
+Illustrative (not final) — from the review:
 
 ```
-model Student {
-    name: string
-    email: email
-}
+plugin StudentManager {
 
-endpoint getStudents requires "read" {
-    return Student.all()
+    model Student {
+        name: string
+        email: email
+        balance: decimal
+    }
+
+    endpoint GET "/students" {
+        permission: capability("read")
+
+        return Student.all()
+    }
+
+    hook init {
+        registerPostType("student")
+    }
 }
 ```
 
-A professional should see: a model with a validated email type, and a REST endpoint gated by the `read` capability — without reading a manual.
+A reader sees: **the plugin → its data → its API → its access control → its WordPress wiring** — without knowing any compiler internals.
 
-### Advanced escape hatches must be visible
+### The design test for every future syntax proposal
 
-```
-unsafe php {
-    global $wpdb;
-    $wpdb->query($raw);
-}
-```
+> Show the complete example of a real WordPress task. If a newcomer can't describe what the code *does* within two seconds of reading it, the syntax fails — regardless of how easy it is to compile.
 
-**Rule A-1:** Anything WPX cannot verify (raw PHP, untyped JS, direct SQL) is wrapped in visibly-marked syntax that the compiler flags in diagnostics and in generated-code comments.
+**The compiler adapts to the language design, not the other way around.**
 
 ---
 
-## 4. Consistency and Readability
+## 3. Design Priorities (ranked)
 
-### 4.1 Lexical philosophy
+When priorities conflict, higher wins:
 
-| Rule | Statement |
-|------|-----------|
-| **Rule C-1 — One keyword, one meaning** | `hook` never means two different things. If a concept needs a new meaning, it gets a new word. |
-| **Rule C-2 — No sigil overload** | PHP overloads `$`, `->`, `::`, `&`. WPX uses at most one sigil for variables (proposal: `$` for familiarity, or none — see §6). |
-| **Rule C-3 — Blocks use braces** | Consistent with C-family/PHP/JS/TS/Rust — zero learning cost for the target audience. |
-| **Rule C-4 — Types are annotations, never runtime** | `name: string` — types appear after `:`, matching TS/Rust, familiar to anyone in the ecosystem. |
-| **Rule C-5 — Naming carries no hidden meaning** | No `$` prefix for locals-vs-globals distinctions, no Hungarian notation requirements. Scope is lexical. |
-
-### 4.2 Structural readability
-
-- **Maximize verticality:** declarations are line-oriented (one field per line), like the `model` example.
-- **Sentence-like keywords:** prefer `requires`, `returns`, `where` over symbolic operators where meaning benefits.
-- **Uniform declaration order:** `name` → `type` → modifiers, everywhere (fields, params, return types).
-- **Formatting is the compiler's business:** a canonical formatter (`wpx fmt`) removes style debates entirely (Phase 9).
-
-### 4.3 Deliberate familiarity (the "two-second rule")
-
-> Any construct that looks like PHP, JS, or TS **must behave** like PHP, JS, or TS (within WPX's type system). Familiarity that lies is worse than unfamiliarity.
-
-If WPX uses `if (x) { }`, it must not silently treat `0` as truthy differently than PHP does *without documenting it*. Where we deviate (e.g., strict truthiness), the deviation is documented as a **named difference** in the spec, not buried.
+| # | Priority | Rationale |
+|---|----------|-----------|
+| 1 | **Readability & comprehension** | Design around what is easiest to read, understand, maintain, and extend |
+| 2 | **Consistency** | One consistent default pattern per category of task |
+| 3 | **Safety** | Secure by default; opting out must be visible |
+| 4 | **Predictability** | No implicit behavior a reader can't infer from the source |
+| 5 | **Performance** | Zero unnecessary runtime overhead |
+| 6 | ~~Compilability ease~~ | **Explicitly last** — a convenient constraint, never a design driver |
 
 ---
 
-## 5. Safety Philosophy (language-level)
+## 4. What We Keep from v0.1 (unchanged foundations)
 
-| Principle | Statement |
-|-----------|-----------|
-| **Rule S-1 — Safe by default, escape by syntax** | Escaping, prepared queries, capability checks are ON by default in generated code; disabling them is *visible syntax*, not a config flag buried in a file. |
-| **Rule S-2 — Validation ≠ Sanitization ≠ Escaping ≠ Authorization ≠ CSRF** | These are five distinct operations with five distinct syntax/API surfaces. The language never conflates them. |
-| **Rule S-3 — The compiler never lies about what it can't prove** | At native-interop boundaries WPX emits *warnings*, not false "secure" guarantees. |
-| **Rule S-4 — Generated code is auditable** | Output PHP must be human-readable, with comments mapping back to `.wpx` source lines. |
+These decisions survived review and are now locked:
 
----
-
-## 6. Open Sub-Questions for 2.2 (Syntax Design)
-
-These are *consequences* of this philosophy to resolve next milestone:
-
-| # | Question | Leaning (from philosophy) |
-|---|----------|---------------------------|
-| Q1 | Variables: `$name` (PHP-like) or `name` (Rust/TS-like)? | Lean `$name` for PHP-audience familiarity — **decide in 2.2 with examples** |
-| Q2 | Function declaration: `fn` (Rust) vs `function` (PHP/JS)? | Lean `fn` for brevity; `function` still parseable as synonym? — **decide in 2.2** |
-| `Q3` | Endpoints/models: keyword-block syntax shown above vs. attribute/annotation style (`#[Endpoint]`)? | Lean keyword-block (more readable to beginners) |
-| Q4 | Strict truthiness (JS-style `if (x)`) or PHP-style loose truthiness? | Lean strict — Rule C-2/C-4 favor predictability; must be a *named difference* |
-| Q5 | How much indentation freedom? | Braces mandatory (Rule C-3) — no significant whitespace |
+| # | Foundation |
+|---|------------|
+| 1 | **Hybrid declarative + imperative** — declarations for what WordPress registers; imperative code for logic |
+| 2 | **Simple syntax for common WordPress tasks** (Level 1) |
+| 3 | **Advanced developers can use native PHP and JavaScript** (Level 3 — never trapped) |
+| 4 | **Security by default** — escaping, capability checks, prepared queries ON; disabling is visible syntax |
+| 5 | **No unnecessary runtime overhead** — generated code benchmarks against native PHP/JS |
+| 6 | **Generated code must be readable** — output PHP is for humans to audit |
+| 7 | **No hidden magic** — nothing happens that the source doesn't suggest |
 
 ---
 
-## 7. Philosophy Summary (the poster)
+## 5. What Changed from v0.1
+
+| v0.1 approach | v0.2 approach |
+|---------------|---------------|
+| Focused heavily on lexical rules (C-1…C-5) | Focus first on developer experience |
+| Decided syntax through isolated keywords | Evaluate syntax through **complete code examples** |
+| PHP familiarity as the main priority | **Natural readability** as the priority |
+| "One obvious way for everything" | **One consistent default, with flexibility** |
+| Explained syntax through compiler concepts | Explain syntax through **real WordPress tasks** |
+| Leaned `$name`, `fn` early | **No individual keyword decisions yet** — compare full styles first |
+
+### The retained lexical intent (soft, not binding)
+
+C-1 (one keyword, one meaning) and C-5 (no hidden naming magic) survive as *constraints* on whichever style wins. The hard rules about sigils, braces, and `fn` vs `function` are **suspended pending the Syntax Exploration** (02-syntax-exploration.md).
+
+---
+
+## 6. The Five Security Principles (kept, tightened)
+
+| # | Principle |
+|---|-----------|
+| S-1 | **Safe by default, escape visibly.** Disabling a safety feature is syntax you can see, not a config buried in a file. |
+| S-2 | **Validation ≠ Sanitization ≠ Escaping ≠ Authorization ≠ CSRF.** Five distinct operations, five distinct surfaces — never conflated. |
+| S-3 | **The compiler never claims to prove what it cannot.** At native-interop boundaries: warnings, not false guarantees. |
+| S-4 | **Generated code is auditable.** Human-readable PHP with comments mapping back to `.wpx` source lines. |
+
+---
+
+## 7. How Syntax Decisions Will Be Made (process change)
+
+Individual keyword questions (`$name` vs `name`, `fn` vs `function`, keyword-blocks vs attributes) will **not** be decided by argument in this document. The process is:
+
+1. **Write the same 6 real-world scenarios** in 3 complete alternative styles — PHP-inspired, Modern (TS/Rust), Hybrid-Natural (`docs/language-design/02-syntax-exploration.md`)
+2. **Compare the full styles** against the traits in §1 using the complete examples
+3. **Select a base style** and borrow the best elements from the others
+4. **Then** finalize individual keywords as part of 2.2 Syntax Design
+
+### Scenarios every style must demonstrate
+
+- Creating a model · Creating a REST API · Registering a WordPress hook · Database operations · Building a custom admin page · Writing complex business logic
+
+---
+
+## 8. Open Questions Carried Forward
+
+| # | Question | Where resolved |
+|---|----------|----------------|
+| Q1 | What does a `model` **represent** — a DB table, a WP entity, a metadata abstraction, or a combination? | 2.2 / 2.4 |
+| Q2 | Variable declaration style (`$name` vs `name`) | 02-syntax-exploration → 2.2 |
+| Q3 | `fn` vs `function` (judged on *whole-language* feel, not brevity) | 02-syntax-exploration → 2.2 |
+| Q4 | Statement/declaration container style (top-level `plugin` block vs. free files) | 02-syntax-exploration → 2.2 |
+| Q5 | Truthiness and other PHP-vs-strict deviations (must be *named differences*) | 2.3 Type System |
+
+---
+
+## 9. The Poster (v0.2)
 
 ```
 WPX LANGUAGE PHILOSOPHY
-─────────────────────────────────────────────────
-0. No audience sacrificed.
-1. Declarative where WPX generates; imperative where logic lives.
-2. Common case = short. Power = explicit and visibly marked.
-3. One keyword, one meaning. Familiarity must not lie.
-4. Safe by default; escaping the safety model is visible syntax.
-5. The compiler never claims to prove what it cannot.
-6. Generated code is for humans to read too.
-─────────────────────────────────────────────────
+──────────────────────────────────────────────────────
+Feel:   Natural · Structured · Powerful · Predictable · Familiar
+Read:   Code reads like instructions describing the app.
+
+1. Declarative where WordPress registers; imperative where logic lives.
+2. Common tasks have one consistent default; power stays available.
+3. Safe by default — and escaping safety is visible syntax.
+4. No hidden behavior. No hidden magic. No false proofs.
+5. Generated code is written for humans to read too.
+6. Design for reading first. The compiler adapts — never reverse.
+──────────────────────────────────────────────────────
 ```
 
 ---
 
-## 8. Acceptance Criteria — 2.1
+## 10. Acceptance Criteria — 2.1 (v0.2)
 
-- [x] Declarative/imperative position defined with rationale
-- [x] Beginner/advanced balance defined (progressive disclosure)
-- [x] Consistency rules (C-1…C-5) enumerated
-- [x] Safety rules (S-1…S-4) enumerated
-- [x] D-01 direction: **hybrid syntax**, PHP-familiar surface with declarative blocks
-- [ ] Approved by project owner → unblocks 2.2 Syntax Design
+- [x] Five character traits defined (Natural, Structured, Powerful, Predictable, Familiar)
+- [x] Reader-first principle + two-second readability test
+- [x] Ranked design priorities (compilability explicitly last)
+- [x] v0.1 foundations retained (hybrid, security, perf, readable output, no magic)
+- [x] Lexical keyword decisions **suspended** pending complete-example comparison
+- [x] Process for syntax selection defined (3 styles × 6 scenarios)
+- [ ] Approved by project owner → unblocks completion of 2.2
 
 ---
 
-*Next: `2.2-syntax-design.md` — variables, functions, classes, models, endpoints, hooks, error handling, resolving Q1–Q5 with concrete examples.*
+*Next: `02-syntax-exploration.md` — three complete syntax styles, six real-world scenarios each, comparison matrix, and a base-style recommendation.*
 
 *See also: [../../BLUEPRINT.md](../../BLUEPRINT.md) · [../../ROADMAP.md](../../ROADMAP.md) · [../../PROGRESS.md](../../PROGRESS.md)*
