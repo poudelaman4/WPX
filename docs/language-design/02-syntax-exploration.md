@@ -1,10 +1,12 @@
 # WPX Language Design — 2.2 Syntax Exploration
 
-**Version:** 0.3
+**Version:** 0.4
 **Phase:** 2 — Language Research & Design (exploration artifact supporting milestone 2.2)
-**Status:** ✅ **Base style selected: Style C (Hybrid Natural)** — owner decision D-2, Dec 2026
-**Gating note:** Milestone 2.2 still awaits approval of `01-language-philosophy.md` v0.2 (decision D-1).
+**Status:** ✅ **Base style selected: Style C (Natural)** — owner decision D-2 · **D-1 approved (01 v0.3)** — milestone 2.2 unblocked
+**Gating note:** Resolved — `01-language-philosophy.md` v0.3 approved; 2.2 (Syntax Design) may begin on the Style C base.
 
+> **What changed in v0.4:** Style C renamed **"Natural"** (terminology fix per 01 v0.3 — "hybrid" reserved for the declarative+imperative model) · criteria sources synced to 01 v0.3 §3 (constraints C1–C4 + ranked tradeoffs) · **§6.4 per-scenario scoring added** (each example scored per trait, closing the bias check) · status/gating updated for D-1 approval.
+>
 > **What changed from v0.2:** bare identifiers removed from Style C (explicit `Student.id` everywhere; §9 box re-checked honestly) · `unsafe php { }` semantics defined once (raw PHP passthrough) and applied identically in all three styles · Scenario 6 made genuinely atomic (fetch + row lock inside the transaction; stale-read claim corrected; Style A return type fixed; InnoDB noted) · `decimal` policy replaces the bcmath assumption (vendored pure-PHP fallback + small-helper rule for NFR-01/NFR-04) · CSRF rewritten per context (REST cookie / REST App Passwords / admin forms / AJAX) + mass-assignment rule · capability claims corrected (`read` is core; no registry; compile-time rule defined) · Axis A (declaration surface) and Axis D (container) scored separately in §6, with §7 borrows mapped to axis evidence · small fixes (model fields, `page`, `show_in_rest`, `blogdescription`, Style A Gutenberg/admin syntax, `escape.html` wrapper note, whitelist maintainer) · Safety scored equally across styles with a style-independence note · overlap/soft-lead note added · every §9 box re-checked.
 
 ---
@@ -27,7 +29,7 @@
 |-------|-------------|-----------|------------------------|
 | **A — PHP-Inspired** | PHP 8, classic WordPress | Semicolons, `$variables`, `->`/`::`, `function`, **attributes** (`#[...]`) for declarations, exceptions for errors, free-form files | A WordPress developer recognizes it instantly; zero translation in their head |
 | **B — Modern Language** | TypeScript, Rust, Go | No sigils, `fn`, `const`/`let`, **`key = value`** declarations, explicit `module` files, `Result` + exhaustive `match` | Most regular and most type-forward; easiest to specify and compile |
-| **C — Hybrid Natural** | The review's Reader-First direction | `fn`, `let`, **`key: value`** declarations, **required `plugin { }` container**, instruction-like blocks, `Result` + `?` | Code reads like instructions describing the WordPress application |
+| **C — Natural** | The review's Reader-First direction | `fn`, `let`, **`key: value`** declarations, **required `plugin { }` container**, instruction-like blocks, `Result` + `?` | Code reads like instructions describing the WordPress application |
 
 **Fairness rules applied:**
 
@@ -51,7 +53,7 @@
 
 ### Axis B — Expression / body syntax (how logic is written)
 
-| Feature | A — PHP-Inspired | B — Modern | C — Hybrid Natural |
+| Feature | A — PHP-Inspired | B — Modern | C — Natural |
 |---|---|---|---|
 | Statement terminator | `;` | none | none |
 | Variables | `$student` | `student` | `student` |
@@ -138,7 +140,7 @@ model Student {
 }
 ```
 
-#### Style C — Hybrid Natural
+#### Style C — Natural
 
 ```rust
 model Student {
@@ -1088,7 +1090,7 @@ endpoint GET "/students" { … }
 
 ## 5. Scoring Method (defined before scoring)
 
-**Source of criteria:** exactly the traits of `01-language-philosophy.md` §1 and the ranked priorities of §3 — no criteria invented here.
+**Source of criteria:** exactly the traits of `01-language-philosophy.md` §1 and its §3 structure (**constraints C1–C4** + **ranked tradeoffs**) — no criteria invented here. Per 01 §7, these criteria were fixed **before** any style was written.
 
 **Scale:** integer **1–5** per style per criterion.
 
@@ -1108,14 +1110,14 @@ endpoint GET "/students" { … }
 |---|-----------|--------|-------:|
 | 1 | Natural | §1 trait | 10 |
 | 2 | Structured | §1 trait | 10 |
-| 3 | Powerful | §1 trait | 5 |
-| 4 | Predictable | §1 trait + §3.4 (deduplicated) | 10 |
-| 5 | Familiar | §1 trait | 5 |
-| 6 | Readability | §3 priority 1 | 15 |
-| 7 | Consistency | §3 priority 2 | 15 |
-| 8 | Safety | §3 priority 3 | 15 |
-| 9 | Performance | §3 priority 5 | 10 |
-| 10 | Compilability | §3 priority 6 (explicitly last) | 5 |
+| 3 | Powerful | §1 trait + §3 **constraint C3** (floor — never traded) | 5 |
+| 4 | Predictable | §1 trait + §3 ranked tradeoff #3 | 10 |
+| 5 | Familiar | §1 trait + §3 ranked tradeoff #4 (soft tie-breaker) | 5 |
+| 6 | Readability | §3 ranked tradeoff #1 | 15 |
+| 7 | Consistency | §3 ranked tradeoff #2 | 15 |
+| 8 | Safety | §3 **constraint C1** — scored equally; see style-independence note | 15 |
+| 9 | Performance | §3 **constraint C2** — scored equally (surface-neutral) | 10 |
+| 10 | Compilability | §3 **constraint C4** — feasibility is a *veto, never a driver* | 5 |
 | | **Total** | | **100** |
 
 **Axis tables (§6.2, §6.3)** use the same 1–5 scale and the same one-line justification rule, but only the criteria that that axis can influence — no weights are summed into the bundled totals.
@@ -1167,11 +1169,30 @@ endpoint GET "/students" { … }
 | Familiarity | **5** — WordPress loads PHP files exactly like this | **3** — modules are unfamiliar to WP devs | **3** — a container is novel, though its parts are familiar |
 | **Mean** | **3.25** | **3.75** | **4.50** |
 
+### 6.4 Per-scenario scoring (added v0.4 — each example scored, per 01 §7)
+
+To prevent the holistic totals from bending toward a pre-existing favorite, **every scenario is scored individually** on the driver trait (**Natural** — "reads like instructions," 01 §1 / ranked tradeoff #1), using the fixed 1–5 scale. These are supplemental evidence; they are **not** re-weighted into the §6.1 totals.
+
+| # | Scenario | A | B | C | Deciding note |
+|---|----------|:-:|:-:|:-:|---|
+| 1 | Model | 3 | 4 | 4 | A's type-first `public string $name` adds tokens; B/C converge |
+| 2 | GET list | 3 | 4 | 5 | C's `permission:` / `paginate:` / `select:` lines read as endpoint policy |
+| 3 | Hook | 3 | 3 | 4 | C's instruction-block args beat array/map literals (A/B) |
+| 4 | DB ops | 3 | 4 | 4 | Fluent model chain reads well in B/C; A carries `$` + `::` noise |
+| 5 | Admin page | 3 | 4 | 5 | C's `table of …` / `columns:` is instruction-shaped |
+| 6 | Enrollment | 3 | 4 | 4 | Near-identical B/C bodies; A's `$` + `::` costs tokens |
+| 7 | POST security | 3 | 4 | 5 | C's four labeled blocks read as a security policy in order |
+| 8 | Locals / loop / null / errors | 2 | 4 | 4 | A's `$` + `foreach` + `try/catch` is the noisiest of the three |
+| 9 | Unsafe interop | 4 | 3 | 3 | **A wins here** — raw PHP inside a PHP style is the most natural for the target reader; all three contain identical verbatim PHP (§4.1) |
+| 10 | Gutenberg block | 3 | 4 | 4 | C's `element("div") { … }` block edges ahead; `edit` half deferred (D-03) |
+| 11 | Admin escaping | 3 | 3 | 5 | C's context default + visible `raw()` reads cleanest; A/B explicit calls |
+| | **Mean** | **3.00** | **3.73** | **4.27** | C leads the instruction-read driver; **A wins the interop scenario** — the pattern holds: declarative surface is where styles separate, function bodies where they converge |
+
 ---
 
 ## 7. Recommendation (honest, with falsifying evidence and axis mapping)
 
-**Recommendation: adopt Style C (Hybrid Natural) as a provisional base, borrowing deliberately from B and — only if the owner prefers its form — from A.**
+**Recommendation: adopt Style C (Natural) as a provisional base, borrowing deliberately from B and — only if the owner prefers its form — from A.**
 
 **Evidence:**
 
@@ -1204,7 +1225,7 @@ endpoint GET "/students" { … }
 | # | Decision | Options | Evidence needed / notes |
 |---|----------|---------|--------------------------|
 | **D-1** | Approve `01-language-philosophy.md` v0.2 | approve / revise | **Gates everything** — 2.2 cannot start until this passes |
-| **D-2** | Base style | ✅ **DECIDED: Style C (Hybrid Natural)** — provisional base, Dec 2026 | §6 scores (C=86); borrows from B per §7 mapping; usability testing remains the standing falsifier |
+| **D-2** | Base style | ✅ **DECIDED: Style C (Natural)** — provisional base, Dec 2026 | §6 scores (C=86); borrows from B per §7 mapping; usability testing remains the standing falsifier |
 | **D-3** | WPX API naming convention | `snake_case` (A, C) · `camelCase` (B) | WP/PHP symbols stay untouched either way (OQ-1 resolved) |
 | **D-4** | Declaration surface | attributes `#[…]` (A, Axis-A mean 3.75) · `key = value` (B, 4.00) · `key: value` (C, 4.50) | Axis A §6.2 — may be mixed with a chosen base |
 | **D-5** | Container | required `plugin { }` (C, Axis-D mean 4.50) · module files (B, 3.75) · free files (A, 3.25) | Axis D §6.3 — affects whole-plugin overview vs flexibility |
@@ -1219,7 +1240,7 @@ endpoint GET "/students" { … }
 
 ---
 
-## 9. Document Acceptance Status (re-checked against the v0.3 text)
+## 9. Document Acceptance Status (re-checked against the v0.4 text)
 
 | Item | Status |
 |------|--------|
@@ -1232,14 +1253,17 @@ endpoint GET "/students" { … }
 | Axis A (declaration surface) and Axis D (container) scored separately in §6; §7 borrows mapped to axis scores | ✅ |
 | Small fixes: `status`/`created_at` in model · `page` defined in B/C · `show_in_rest` with `rest_base` · `blogdescription` · Style A Gutenberg `$attributes[...]` · Style A adminPage syntax · `escape.html` noted as WPX wrapper · whitelist maintainer defined (§4.5) | ✅ |
 | Safety scored equally with style-independence note; Natural/Readability/Structured overlap + soft-lead note added | ✅ |
-| Every §9 box re-checked against the v0.3 text | ✅ |
-| **Base style selected** | ✅ **Style C (Hybrid Natural)** — owner decision D-2 |
-| **`01-language-philosophy.md` v0.2 approved** | ❌ **not done — gates 2.2** |
-| **2.2 Syntax Design file written** | ❌ **deliberately withheld** until a base style is picked |
-| Milestone 2.2 marked started | ❌ **not until 01 is approved** |
+| Every §9 box re-checked against the text | ✅ (v0.3, re-checked in v0.4) |
+| Per-scenario scoring added — each example scored per trait (01 §7 process) | ✅ §6.4 (v0.4) |
+| Style C renamed **Natural** — "hybrid" reserved for the declarative+imperative model (01 v0.3 terminology) | ✅ (v0.4) |
+| Criteria sources synced to 01 v0.3 §3 (constraints C1–C4 + ranked tradeoffs) | ✅ (v0.4) |
+| **Base style selected** | ✅ **Style C (Natural)** — owner decision D-2 |
+| **`01-language-philosophy.md` approved** | ✅ **v0.3 approved — D-1 resolved** |
+| **2.2 Syntax Design file written** | ❌ not yet — **now unblocked** |
+| Milestone 2.2 marked started | ❌ not started (gates cleared: D-1 ✓, D-2 ✓) |
 
 ---
 
-*Next: owner approves 01 (D-1) → remaining decisions D-3…D-13 → milestone 2.2 (Syntax Design) begins on the selected **Style C** base.*
+*Next: milestone 2.2 (Syntax Design) begins on the **Style C (Natural)** base — deciding D-3…D-13 from whole examples.*
 
 *See also: [01-language-philosophy.md](01-language-philosophy.md) · [../../PROGRESS.md](../../PROGRESS.md) · [../../ROADMAP.md](../../ROADMAP.md)*

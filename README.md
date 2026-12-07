@@ -18,9 +18,9 @@ WPX lets developers write less repetitive code, build more securely, and retain 
 - ✅ Vision and product design defined
 - 📝 Requirements document drafted (v0.1)
 - 🔨 **Current: Phase 2 — Language Design**
-  - 2.1 Philosophy v0.2 drafted (awaiting approval — D-1)
-  - 2.2 Exploration final (v0.3) — **Style C selected as base** (D-2)
-- ⏳ Next: Approve 01 → write 2.2 Syntax Design on Style C
+  - 2.1 Philosophy **v0.3 approved** (D-1 ✓)
+  - 2.2 Exploration final (v0.4) — **Style C (Natural) selected** (D-2 ✓)
+- ⏳ Next: **Write 2.2 Syntax Design** on the Natural base (decisions D-3…D-13)
 
 ## Key Principles
 

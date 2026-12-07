@@ -172,7 +172,7 @@ These block Phase 2 and must be answered during Phase 1:
 |----|----------|----------------|---------|
 | **D-02** | Compiler implementation language | **Rust** for the compiler core (performance, single-binary CLI, mature parser ecosystems); TypeScript only if community contribution speed is prioritized | Phase 1.4 feasibility study confirms or rejects this |
 | **D-03** | First release target | **PHP only** for v0.1; TS/JS in Phase 8 | Halves generator work before proof of concept |
-| **D-01** | Syntax style | **Hybrid** — familiar C-family/PHP-like surface, but declarative blocks for models/endpoints | Reduces learning curve while enabling Level 1 simplicity |
+| **D-01** | Syntax style | ~~Hybrid~~ — superseded by D-2: **Style C (Natural)** selected | Originally: mix PHP-like surface + declarative blocks; resolved in 02-syntax-exploration |
 
 *(D-04, D-05, D-06 remain Phase 2–3 decisions.)*
 

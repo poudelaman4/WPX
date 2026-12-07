@@ -59,8 +59,8 @@
 
 | ID | Milestone | Status | Notes |
 |----|-----------|--------|-------|
-| 2.1 | Language Philosophy | 🔨 Revised (v0.2) | Rewritten per external review — DX-first, 5 traits (Natural/Structured/Powerful/Predictable/Familiar), keyword decisions suspended; **approval (D-1) still gates 2.2** |
-| 2.2 | Syntax Design | ⏸️ Ready to start | **D-2 DECIDED: Style C (Hybrid Natural)** selected as provisional base. Exploration final at v0.3 (explicit field refs, raw-PHP unsafe, atomic txns, decimal fallback, per-context CSRF, Axis A/D scoring; totals C=86/B=83/A=65). 2.2 file withheld until D-1 (01 approval); then D-3…D-13 remain |
+| 2.1 | Language Philosophy | ✅ **Approved (v0.3)** | Six-point review resolved: constraints vs ranked tradeoffs (Safety/Performance/Power = floors, "readability never beats safety"), hidden-magic definition, security-corrected example (deny-by-default, `edit_posts`, pagination), Style C renamed Natural, Five Security Principles (S-5 added), feasibility = veto; three-level mapping + dependencies/read-write-debug testing added. **D-1 resolved — 2.2 unblocked** |
+| 2.2 | Syntax Design | ⬜ Ready to start | **D-2 DECIDED: Style C (Natural)** selected as base. Exploration final at v0.4 (per-scenario scoring §6.4 added; criteria synced to 01 v0.3; totals C=86/B=83/A=65). Both gates cleared (D-1 ✓, D-2 ✓); decisions D-3…D-13 to be made within 2.2 |
 | 2.3 | Type System | ⬜ Not started | Relates to pending decision D-05 |
 | 2.4 | Module & Package System | ⬜ Not started | Relates to pending decision D-05 |
 | 2.5 | Native Interoperability | ⬜ Not started | Relates to pending decision D-06 |
@@ -216,7 +216,7 @@ These must be resolved before or during the listed phase.
 
 | ID | Decision | Options | Target Phase | Status |
 |----|----------|---------|--------------|--------|
-| D-01 | Exact syntax | PHP-like, custom, or hybrid | Phase 2 (2.1) | ✅ **DECIDED: Style C — Hybrid Natural** (D-2, Dec 2026); remaining syntax choices D-3…D-13 |
+| D-01 | Exact syntax | PHP-like, custom, or hybrid | Phase 2 (2.1) | ✅ **DECIDED: Style C — Natural** (D-2, Dec 2026); remaining syntax choices D-3…D-13 |
 | D-02 | Compiler implementation language | Rust, TypeScript, or other | Phase 1 (1.4) | 💡 Recommended: Rust (BLUEPRINT §7) |
 | D-03 | First release target | PHP only, or PHP + TypeScript | Phase 1 (1.3) | 💡 Recommended: PHP only for v0.1 (BLUEPRINT §7) |
 | D-04 | Min. WordPress & PHP versions | TBD | Phase 3 (3.6) | ⬜ Open |
@@ -237,7 +237,8 @@ These must be resolved before or during the listed phase.
 | Dec 2026 | GitHub connected (poudelaman4) — repo created and pushed: github.com/poudelaman4/WPX |
 | Dec 2026 | Phase 2 started — Language Philosophy draft (2.1) in `docs/language-design/01-language-philosophy.md` |
 | Dec 2026 | External review of 2.1 received — philosophy revised to v0.2 (DX-first, traits, suspended keyword decisions) |
-| Dec 2026 | Syntax Exploration created (02) — 3 styles × 6 scenarios; recommendation: base style C (Hybrid Natural) |
+| Dec 2026 | Syntax Exploration created (02) — 3 styles × 6 scenarios; recommendation: base style C (Natural) |
 | Dec 2026 | Syntax Exploration revised to v0.2 — fairness rewrite (Style A), 11 scenarios, 4 axes, weighted scoring defined before scoring (C=89/B=83/A=65), security fixes, technical correctness notes; base style deliberately unselected pending 01 approval + owner decisions D-1…D-12 |
 | Dec 2026 | Syntax Exploration revised to v0.3 per second review — fundamentals fixed (raw-PHP unsafe, atomic txn, decimal fallback, per-context CSRF, capability rule, explicit field refs), Axis A/D scored separately (C=86/B=83/A=65), all §9 boxes re-checked; D-13 added |
-| Dec 2026 | **D-2 DECIDED: Style C (Hybrid Natural)** selected as provisional base syntax — D-01 resolved; 2.2 ready to start pending D-1 (01 approval) |
+| Dec 2026 | **D-2 DECIDED: Style C (Natural)** selected as provisional base syntax — D-01 resolved; 2.2 ready to start pending D-1 (01 approval) |
+| Dec 2026 | **D-1 APPROVED** — 01 revised to v0.3 resolving six review points (constraints vs ranked, hidden-magic definition, security-corrected example, terminology fix, S-5, milestone gaps); Style C renamed "Natural"; 02 synced to v0.4 with per-scenario scoring (§6.4); **milestone 2.2 unblocked** |
