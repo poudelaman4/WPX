@@ -59,8 +59,8 @@
 
 | ID | Milestone | Status | Notes |
 |----|-----------|--------|-------|
-| 2.1 | Language Philosophy | 🔨 Revised (v0.2) | Rewritten per external review — DX-first, 5 traits (Natural/Structured/Powerful/Predictable/Familiar), keyword decisions suspended; awaiting approval |
-| 2.2 | Syntax Design | 🔨 In progress | `02-syntax-exploration.md` drafted — 3 styles × 6 scenarios + comparison matrix; base style recommendation: **C (Hybrid Natural)** with borrowing; open questions OQ-1…OQ-6 |
+| 2.1 | Language Philosophy | 🔨 Revised (v0.2) | Rewritten per external review — DX-first, 5 traits (Natural/Structured/Powerful/Predictable/Familiar), keyword decisions suspended; **approval gates 2.2** |
+| 2.2 | Syntax Design | ⏸️ Gated | Exploration revised to v0.2 (`02-syntax-exploration.md`) — 11 scenarios × 3 styles, 4 axes, pre-defined weighted scoring (C=89, B=83, A=65); **no base style selected**; milestone not started until 01 approved; owner decisions D-1…D-12 pending |
 | 2.3 | Type System | ⬜ Not started | Relates to pending decision D-05 |
 | 2.4 | Module & Package System | ⬜ Not started | Relates to pending decision D-05 |
 | 2.5 | Native Interoperability | ⬜ Not started | Relates to pending decision D-06 |
@@ -216,7 +216,7 @@ These must be resolved before or during the listed phase.
 
 | ID | Decision | Options | Target Phase | Status |
 |----|----------|---------|--------------|--------|
-| D-01 | Exact syntax | PHP-like, custom, or hybrid | Phase 2 (2.1) | 🔨 Base style recommended: **C — Hybrid Natural** (02-syntax-exploration.md) — pending selection |
+| D-01 | Exact syntax | PHP-like, custom, or hybrid | Phase 2 (2.1) | 🔨 No selection yet — scores C=89/B=83/A=65 (02-syntax-exploration.md §6); owner decision D-2 |
 | D-02 | Compiler implementation language | Rust, TypeScript, or other | Phase 1 (1.4) | 💡 Recommended: Rust (BLUEPRINT §7) |
 | D-03 | First release target | PHP only, or PHP + TypeScript | Phase 1 (1.3) | 💡 Recommended: PHP only for v0.1 (BLUEPRINT §7) |
 | D-04 | Min. WordPress & PHP versions | TBD | Phase 3 (3.6) | ⬜ Open |
@@ -238,3 +238,4 @@ These must be resolved before or during the listed phase.
 | Dec 2026 | Phase 2 started — Language Philosophy draft (2.1) in `docs/language-design/01-language-philosophy.md` |
 | Dec 2026 | External review of 2.1 received — philosophy revised to v0.2 (DX-first, traits, suspended keyword decisions) |
 | Dec 2026 | Syntax Exploration created (02) — 3 styles × 6 scenarios; recommendation: base style C (Hybrid Natural) |
+| Dec 2026 | Syntax Exploration revised to v0.2 — fairness rewrite (Style A), 11 scenarios, 4 axes, weighted scoring defined before scoring (C=89/B=83/A=65), security fixes, technical correctness notes; base style deliberately unselected pending 01 approval + owner decisions D-1…D-12 |
