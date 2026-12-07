@@ -20,7 +20,8 @@ WPX lets developers write less repetitive code, build more securely, and retain 
 - 🔨 **Current: Phase 2 — Language Design**
   - 2.1 Philosophy **v0.3 approved** (D-1 ✓)
   - 2.2 Exploration final (v0.4) — **Style C (Natural) selected** (D-2 ✓)
-- ⏳ Next: **Write 2.2 Syntax Design** on the Natural base (decisions D-3…D-13)
+- ⏳ **Current: 2.2 Syntax Design drafted (v0.1)** — awaiting review
+- ⏳ Next: Review 03 → 2.3 Type System
 
 ## Key Principles
 

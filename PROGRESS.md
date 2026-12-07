@@ -60,7 +60,7 @@
 | ID | Milestone | Status | Notes |
 |----|-----------|--------|-------|
 | 2.1 | Language Philosophy | ✅ **Approved (v0.3)** | Six-point review resolved: constraints vs ranked tradeoffs (Safety/Performance/Power = floors, "readability never beats safety"), hidden-magic definition, security-corrected example (deny-by-default, `edit_posts`, pagination), Style C renamed Natural, Five Security Principles (S-5 added), feasibility = veto; three-level mapping + dependencies/read-write-debug testing added. **D-1 resolved — 2.2 unblocked** |
-| 2.2 | Syntax Design | ⬜ Ready to start | **D-2 DECIDED: Style C (Natural)** selected as base. Exploration final at v0.4 (per-scenario scoring §6.4 added; criteria synced to 01 v0.3; totals C=86/B=83/A=65). Both gates cleared (D-1 ✓, D-2 ✓); decisions D-3…D-13 to be made within 2.2 |
+| 2.2 | Syntax Design | 🔨 In progress | **`03-syntax-design.md` v0.1 drafted** on Natural base — D-3…D-13 decided with whole-example rationale, expensive decisions locked (§2.1), core syntax + WP constructs specified, consistency laws, constraint audit C1–C4, capstone example + generated-PHP sketch, traceability table; **awaiting review** |
 | 2.3 | Type System | ⬜ Not started | Relates to pending decision D-05 |
 | 2.4 | Module & Package System | ⬜ Not started | Relates to pending decision D-05 |
 | 2.5 | Native Interoperability | ⬜ Not started | Relates to pending decision D-06 |
@@ -218,7 +218,7 @@ These must be resolved before or during the listed phase.
 |----|----------|---------|--------------|--------|
 | D-01 | Exact syntax | PHP-like, custom, or hybrid | Phase 2 (2.1) | ✅ **DECIDED: Style C — Natural** (D-2, Dec 2026); remaining syntax choices D-3…D-13 |
 | D-02 | Compiler implementation language | Rust, TypeScript, or other | Phase 1 (1.4) | 💡 Recommended: Rust (BLUEPRINT §7) |
-| D-03 | First release target | PHP only, or PHP + TypeScript | Phase 1 (1.3) | 💡 Recommended: PHP only for v0.1 (BLUEPRINT §7) |
+| D-03 | First release target | PHP only, or PHP + TypeScript | Phase 1 (1.3) | ✅ **DECIDED: PHP only** for v0.1 (2.2 D-12, Dec 2026); TS/JS in Phase 8 |
 | D-04 | Min. WordPress & PHP versions | TBD | Phase 3 (3.6) | ⬜ Open |
 | D-05 | Type system & module architecture | TBD | Phase 2 (2.3–2.4) | ⬜ Open |
 | D-06 | Third-party libs & native boundaries | TBD | Phase 2 (2.5) | ⬜ Open |
@@ -242,3 +242,4 @@ These must be resolved before or during the listed phase.
 | Dec 2026 | Syntax Exploration revised to v0.3 per second review — fundamentals fixed (raw-PHP unsafe, atomic txn, decimal fallback, per-context CSRF, capability rule, explicit field refs), Axis A/D scored separately (C=86/B=83/A=65), all §9 boxes re-checked; D-13 added |
 | Dec 2026 | **D-2 DECIDED: Style C (Natural)** selected as provisional base syntax — D-01 resolved; 2.2 ready to start pending D-1 (01 approval) |
 | Dec 2026 | **D-1 APPROVED** — 01 revised to v0.3 resolving six review points (constraints vs ranked, hidden-magic definition, security-corrected example, terminology fix, S-5, milestone gaps); Style C renamed "Natural"; 02 synced to v0.4 with per-scenario scoring (§6.4); **milestone 2.2 unblocked** |
+| Dec 2026 | **2.2 Syntax Design v0.1 drafted** (`03-syntax-design.md`) — D-3…D-13 decided (incl. original D-03 = PHP only), expensive semantics locked, capstone example + constraint audit; awaiting review |
