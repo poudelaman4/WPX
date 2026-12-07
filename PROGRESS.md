@@ -1,0 +1,234 @@
+# WPX — Progress Tracker
+
+**Last updated:** December 2026
+**Current phase:** Phase 1 — Foundation & Product Definition
+
+> Status legend: `⬜ Not started` · `🔨 In progress` · `✅ Complete` · `🧊 Blocked` · `⏭️ Deferred`
+
+---
+
+## Overall Status
+
+| Phase | Name | Status | Completion |
+|-------|------|--------|------------|
+| 1 | Foundation & Product Definition | 🔨 In progress | 20% |
+| 2 | Language Research & Design | ⬜ Not started | 0% |
+| 3 | Language Specification | ⬜ Not started | 0% |
+| 4 | Compiler Architecture & Infrastructure | ⬜ Not started | 0% |
+| 5 | Core Compiler Implementation | ⬜ Not started | 0% |
+| 6 | WordPress Integration | ⬜ Not started | 0% |
+| 7 | Security & Performance Engineering | ⬜ Not started | 0% |
+| 8 | Frontend & Advanced Development | ⬜ Not started | 0% |
+| 9 | Developer Experience & Tooling | ⬜ Not started | 0% |
+| 10 | Validation, Release & Ecosystem | ⬜ Not started | 0% |
+
+**Overall progress: 3 / 50 minor milestones complete (6%)**
+
+---
+
+## Phase 1 — Foundation & Product Definition 🔨
+
+**Objective:** A clear, technically feasible WPX product blueprint.
+**Deliverable:** `Product Blueprint`
+
+| ID | Milestone | Status | Notes |
+|----|-----------|--------|-------|
+| 1.1 | Problem Definition | ✅ Complete | Solved/unsolvable problem matrix documented in `BLUEPRINT.md` §3 |
+| 1.2 | Product Vision | ✅ Complete | Vision and core principles captured in `PROJECT_REQUIREMENTS.md` §1, §3 and `BLUEPRINT.md` §4 |
+| 1.3 | Product Scope | 🔨 In progress | v0.1 scope drafted in `BLUEPRINT.md` §6 — awaiting approval |
+| 1.4 | Technical Feasibility | 🔨 In progress | Recommendations made (D-02 Rust, D-03 PHP-only, D-01 hybrid syntax) in `BLUEPRINT.md` §7 — feasibility study pending |
+| 1.5 | Architecture Overview | ✅ Complete | Five components + boundaries defined in `BLUEPRINT.md` §1, §5 |
+
+### Phase 1 Exit Criteria Checklist
+
+- [ ] Target developers and use cases documented
+- [ ] In-scope / out-of-scope list for v0.1 approved
+- [ ] Compiler language evaluation completed with recommendation
+- [ ] Technical limitations and risks listed
+- [ ] Component architecture diagram approved
+- [ ] **Product Blueprint document written and approved**
+
+---
+
+## Phase 2 — Language Research & Design ⬜
+
+**Objective:** Documented language design with consistent syntax and semantics.
+**Deliverable:** `Language Design Documents`
+
+| ID | Milestone | Status | Notes |
+|----|-----------|--------|-------|
+| 2.1 | Language Philosophy | ⬜ Not started | Pending: declarative vs. imperative direction (relates to D-01) |
+| 2.2 | Syntax Design | ⬜ Not started | Depends on 2.1 |
+| 2.3 | Type System | ⬜ Not started | Relates to pending decision D-05 |
+| 2.4 | Module & Package System | ⬜ Not started | Relates to pending decision D-05 |
+| 2.5 | Native Interoperability | ⬜ Not started | Relates to pending decision D-06 |
+
+**Dependencies:** Phase 1 complete.
+
+---
+
+## Phase 3 — Language Specification ⬜
+
+**Objective:** WPX Language Specification v0.1.
+**Deliverable:** `WPX Language Specification v0.1`
+
+| ID | Milestone | Status | Notes |
+|----|-----------|--------|-------|
+| 3.1 | Formal Grammar | ⬜ Not started | |
+| 3.2 | Language Semantics | ⬜ Not started | |
+| 3.3 | Type Rules | ⬜ Not started | |
+| 3.4 | Security Semantics | ⬜ Not started | |
+| 3.5 | Compilation Rules | ⬜ Not started | |
+| 3.6 | Compatibility Rules | ⬜ Not started | Relates to pending decision D-04 |
+
+**Dependencies:** Phase 2 complete. This phase must resolve all pending decisions D-01 → D-06.
+
+---
+
+## Phase 4 — Compiler Architecture & Infrastructure ⬜
+
+**Deliverable:** `Compiler Architecture Document` + test harness skeleton
+
+| ID | Milestone | Status | Notes |
+|----|-----------|--------|-------|
+| 4.1 | Compiler Architecture | ⬜ Not started | |
+| 4.2 | Intermediate Representation (WPIR) | ⬜ Not started | |
+| 4.3 | Compiler Infrastructure | ⬜ Not started | |
+| 4.4 | Testing Infrastructure | ⬜ Not started | |
+
+**Dependencies:** Phase 3 complete.
+
+---
+
+## Phase 5 — Core Compiler Implementation ⬜
+
+**Deliverable:** Working compiler producing runnable PHP
+
+| ID | Milestone | Status | Notes |
+|----|-----------|--------|-------|
+| 5.1 | Lexer and Parser | ⬜ Not started | |
+| 5.2 | AST and Semantic Analysis | ⬜ Not started | |
+| 5.3 | Type Checking | ⬜ Not started | |
+| 5.4 | WPIR Implementation | ⬜ Not started | |
+| 5.5 | PHP Code Generation | ⬜ Not started | |
+| 5.6 | Error Handling and Diagnostics | ⬜ Not started | |
+| 5.7 | Compiler Testing | ⬜ Not started | |
+
+**Dependencies:** Phase 4 complete.
+
+---
+
+## Phase 6 — WordPress Integration ⬜
+
+**Deliverable:** Example plugin built entirely in WPX
+
+| ID | Milestone | Status | Notes |
+|----|-----------|--------|-------|
+| 6.1 | WordPress Project Structure | ⬜ Not started | |
+| 6.2 | Hooks and Filters | ⬜ Not started | |
+| 6.3 | Custom Post Types and Taxonomies | ⬜ Not started | |
+| 6.4 | Models and Database Abstractions | ⬜ Not started | |
+| 6.5 | REST API Generation | ⬜ Not started | |
+| 6.6 | Admin Pages | ⬜ Not started | |
+| 6.7 | Plugin Packaging and Installation | ⬜ Not started | |
+
+**Dependencies:** Phase 5 complete.
+
+---
+
+## Phase 7 — Security & Performance Engineering ⬜
+
+**Deliverable:** Benchmark report + security analysis engine
+
+| ID | Milestone | Status | Notes |
+|----|-----------|--------|-------|
+| 7.1 | Validation and Type Safety | ⬜ Not started | |
+| 7.2 | Context-Aware Output Escaping | ⬜ Not started | |
+| 7.3 | Authorization and CSRF Protection | ⬜ Not started | |
+| 7.4 | Safe Database Operations | ⬜ Not started | |
+| 7.5 | Static Security Analysis | ⬜ Not started | |
+| 7.6 | Query and Performance Analysis | ⬜ Not started | |
+| 7.7 | Caching and Optimization | ⬜ Not started | |
+| 7.8 | Security and Performance Benchmarking | ⬜ Not started | Must benchmark vs. well-written native PHP/JS |
+
+**Dependencies:** Phase 5–6 complete (security engine needs generated code to analyze).
+
+---
+
+## Phase 8 — Frontend & Advanced Development ⬜
+
+**Deliverable:** Full-stack WPX application (backend + frontend)
+
+| ID | Milestone | Status | Notes |
+|----|-----------|--------|-------|
+| 8.1 | JavaScript/TypeScript Generation | ⬜ Not started | Depends on D-03 (first release targets) |
+| 8.2 | React Integration | ⬜ Not started | |
+| 8.3 | Gutenberg Block Development | ⬜ Not started | |
+| 8.4 | Frontend Component System | ⬜ Not started | |
+| 8.5 | CSS and Asset Pipeline | ⬜ Not started | |
+| 8.6 | Full-Stack Type Integration | ⬜ Not started | |
+
+**Dependencies:** Phase 5 complete.
+
+---
+
+## Phase 9 — Developer Experience & Tooling ⬜
+
+**Deliverable:** CLI + VS Code extension + docs site
+
+| ID | Milestone | Status | Notes |
+|----|-----------|--------|-------|
+| 9.1 | WPX CLI | ⬜ Not started | |
+| 9.2 | Project Scaffolding | ⬜ Not started | |
+| 9.3 | VS Code Extension | ⬜ Not started | |
+| 9.4 | Autocomplete and Diagnostics | ⬜ Not started | |
+| 9.5 | Debugging and Source Mapping | ⬜ Not started | |
+| 9.6 | Testing and Build Tools | ⬜ Not started | |
+| 9.7 | Documentation | ⬜ Not started | |
+
+**Dependencies:** Phase 5–6 complete.
+
+---
+
+## Phase 10 — Validation, Release & Ecosystem ⬜
+
+**Deliverable:** WPX v1.0 stable release
+
+| ID | Milestone | Status | Notes |
+|----|-----------|--------|-------|
+| 10.1 | Real-World Projects | ⬜ Not started | |
+| 10.2 | Compatibility Testing | ⬜ Not started | |
+| 10.3 | Security Auditing | ⬜ Not started | |
+| 10.4 | Performance Benchmarking | ⬜ Not started | |
+| 10.5 | Developer Feedback | ⬜ Not started | |
+| 10.6 | Stable Release | ⬜ Not started | |
+| 10.7 | Package Ecosystem and Community | ⬜ Not started | |
+
+**Dependencies:** Phases 7–9 complete.
+
+---
+
+## Pending Decisions Log
+
+These must be resolved before or during the listed phase.
+
+| ID | Decision | Options | Target Phase | Status |
+|----|----------|---------|--------------|--------|
+| D-01 | Exact syntax | PHP-like, custom, or hybrid | Phase 2 (2.1) | 💡 Recommended: hybrid (BLUEPRINT §7) |
+| D-02 | Compiler implementation language | Rust, TypeScript, or other | Phase 1 (1.4) | 💡 Recommended: Rust (BLUEPRINT §7) |
+| D-03 | First release target | PHP only, or PHP + TypeScript | Phase 1 (1.3) | 💡 Recommended: PHP only for v0.1 (BLUEPRINT §7) |
+| D-04 | Min. WordPress & PHP versions | TBD | Phase 3 (3.6) | ⬜ Open |
+| D-05 | Type system & module architecture | TBD | Phase 2 (2.3–2.4) | ⬜ Open |
+| D-06 | Third-party libs & native boundaries | TBD | Phase 2 (2.5) | ⬜ Open |
+
+---
+
+## Recent Updates
+
+| Date | Update |
+|------|--------|
+| Dec 2026 | Requirements document created (`PROJECT_REQUIREMENTS.md`) |
+| Dec 2026 | Master roadmap created (`ROADMAP.md`) |
+| Dec 2026 | Progress tracker initialized — Phase 1 in progress |
+| Dec 2026 | Product Blueprint v0.1 drafted (`BLUEPRINT.md`) — awaiting approval |
+| Dec 2026 | Recommendations made for D-01 (hybrid syntax), D-02 (Rust), D-03 (PHP-only v0.1) |
