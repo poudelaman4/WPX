@@ -1,8 +1,8 @@
 # WPX Language Specification — 3.1 Formal Grammar
 
-**Version:** 0.2 (Draft for Review)
+**Version:** 0.2 (Approved)
 **Phase:** 3 — Language Specification
-**Status:** 🔨 Draft — awaiting review (v0.1 rejected; v0.2 addresses the review)
+**Status:** ✅ Approved (v0.1 rejected; v0.2 addresses the review)
 **Base:** Style C (**Natural**) · **Governing docs:** `01-language-philosophy.md` v0.3 (approved) · `02-syntax-exploration.md` v0.6 (evidence) · `03-syntax-design.md` v0.3.3 (approved — all surface constructs) · `04-type-system.md` v0.3 (approved — type forms, records, patterns) · `05-packages-modules.md` v0.3 (approved — imports, `pub`, file kinds) · `06-native-interop.md` v0.2 (approved — `unsafe php` contract, E-WPX255–258)
 
 > **What this document is:** the **normative syntax** of WPX v0.1 — every token, every production, the newline rule, the PHP-body lexer mode, precedence, and the syntax-error codes. It converts the approved design (03/04/05/06) into a grammar a parser can be written from, without adding language surface except the two review-requested additions recorded in D-72 (path placeholders) and D-73 (`let _` discard).
@@ -1188,8 +1188,8 @@ All codes below are **compile-time syntax/lexing errors**; none is a warning. 12
 | Approved-doc contradictions fixed (template attrs, `success(_)`, `hook init`, `?>` comments, heredoc, newline suppression, package IDs, validate) | ✅ |
 | No approved syntax changed / no new language feature added | ✅ except the two review-requested additive forms: D-72 path placeholders and D-73 `let _` discard |
 | Citations by section ID only | ✅ |
-| Reviewed and approved by owner | ❌ not yet |
-| Milestone 3.1 marked complete | ❌ not until approval |
+| Reviewed and approved by owner | ✅ approved (v0.2) |
+| Milestone 3.1 marked complete | ✅ complete |
 
 ---
 

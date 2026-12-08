@@ -13,7 +13,7 @@
 |-------|------|--------|------------|
 | 1 | Foundation & Product Definition | 🔨 In progress | 1.1–1.2 done; 1.3/1.4 drafted in `BLUEPRINT.md` |
 | 2 | Language Research & Design | ✅ Complete | 2.1–2.5 approved |
-| 3 | Language Specification | 🔨 In progress | 3.1 Formal Grammar v0.2 in review |
+| 3 | Language Specification | 🔨 In progress | 3.1 approved (v0.2); 3.2 in progress |
 | 4 | Compiler Architecture & Infrastructure | ⬜ Not started | 0% |
 | 5 | Core Compiler Implementation | ⬜ Not started | 0% |
 | 6 | WordPress Integration | ⬜ Not started | 0% |
@@ -76,8 +76,8 @@
 
 | ID | Milestone | Status | Notes |
 |----|-----------|--------|-------|
-| 3.1 | Formal Grammar | 🔨 In progress | `01-formal-grammar.md` **v0.2** (v0.1 rejected; review fixes applied) — D-62…D-75; tokens/newline rule; `unsafe php` PHP-state lexer; full EBNF; precedence; E-WPX100–119 (113 retired → 117/118/119); keyword/record/attribute names; path placeholders; `hook init`; template v0.1 limits |
-| 3.2 | Language Semantics | ⬜ Not started | |
+| 3.1 | Formal Grammar | ✅ **Approved (v0.2)** | `01-formal-grammar.md` — D-62…D-75; tokens/newline rule; `unsafe php` PHP-state lexer; full EBNF; precedence; E-WPX100–119 (113 retired → 117/118/119); keyword/record/attribute names; path placeholders; `hook init`; template v0.1 limits. v0.1 rejected; v0.2 resolved all review items and was approved |
+| 3.2 | Language Semantics | 🔨 In progress | `02-semantics.md` v0.1 drafted — execution model, declarations vs. runtime, evaluation order, construct meanings, path parameters, lifecycle |
 | 3.3 | Type Rules | ⬜ Not started | |
 | 3.4 | Security Semantics | ⬜ Not started | |
 | 3.5 | Compilation Rules | ⬜ Not started | |
