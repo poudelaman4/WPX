@@ -149,7 +149,7 @@ audit       = "wp-6.5/get_post_type"
 
 [[function]]
 symbol        = "get_option"
-params        = ["string", { type = "string", default = "\"\"" }]
+params        = ["string"]             # only the option name is exposed; $default is mixed → not exposed
 returns       = "string?"
 adapter       = "none"
 narrowed_from = "mixed"                # manual narrowing — must be nullable
@@ -176,8 +176,8 @@ audit   = "wp-6.5/wp_create_user"
 | `audit` | required iff `verified`; must resolve to a check record |
 | `overloads` | separate rows, keyed by arity |
 
-- **Why `get_option` is `string?`:** core returns `mixed` — arrays, scalars, objects; `pre_option_*` / `option_*` filters can change the type. A plain `string` would be a false guarantee. The narrowed entry accepts **`string` only**, and the guard turns anything else into `null`. 03's example accordingly becomes `get_option("blogdescription") ?? ""`.
-- **Optional defaults are filled at the call site.** WPX cannot inject defaults into WP's function, so `get_option("x")` emits `get_option('x', '')`. Where WP's own parameter is `mixed` (its `$default`), the compiler always passes the typed default, so `mixed` never reaches WPX.
+- **Why `get_option` is `string?` and exposes one parameter:** core returns `mixed` — arrays, scalars, objects; `pre_option_*` / `option_*` filters can change the type. A plain `string` would be a false guarantee. The narrowed entry accepts **`string` only**, and the guard turns anything else into `null`. Its second parameter (`mixed $default = false`) is **not exposed**: inventing a WPX default would silently change the missing-option behavior, and no WPX type can describe `mixed`. 03's example accordingly becomes `get_option("blogdescription") ?? ""`.
+- **Optional defaults are filled only when they match WP's own default** (e.g. `wp_create_user(..., $email = '')`). Where WP's default is untypable and supplying a WPX default would change behavior, the entry **omits that parameter and narrows the return instead** (`get_option`). WPX never rewrites WP semantics behind a typed call.
 - **Untypable APIs are omitted on purpose**: `wp_insert_post` (`array<string,mixed>` in, `int|WP_Error` out), `wp_delete_term` (below), anything taking `callable`. They remain reachable via `unsafe php` (§4.4).
 - **`wp_delete_term` is the worked rejection** (checked this round): core is `wp_delete_term( int $term, string $taxonomy, array|string $args = array() ): bool|int|WP_Error` — three params, and **`0` means "attempted to delete the default term"**. No primitive return type can represent `true | false | 0 | WP_Error` truthfully, so **it is not whitelisted**; call it in `unsafe php`.
 - **Project allowlists (05 `[allowlists]`, root only) request generated signatures:** `wp = ["wp_strip_all_tags"]` asks the build to emit that symbol's stub signature as an `unverified` entry and **silence E-WPX211 for this project**. If the symbol is not in the stubs (plugin-defined code) or no typable signature can be produced, the call is **E-WPX254** with the hint *"use `unsafe php`"*. An allowlist never grants an untyped call — there is no `any` to grant.
@@ -300,7 +300,7 @@ fn char_count(text: string): int {
 ```php
 declare(strict_types=1);
 function blog_tagline(): string {
-    $__r = \get_option('blogdescription', '');
+    $__r = \get_option('blogdescription');
     $__r = \is_string($__r) ? $__r : null;   // nullable guard
     return $__r ?? '';
 }
