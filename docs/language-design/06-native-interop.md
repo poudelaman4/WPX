@@ -1,13 +1,20 @@
 # WPX Language Design — 2.5 Native Interoperability
 
-**Version:** 0.1 (Draft for Review)
+**Version:** 0.2 (Draft for Review)
 **Phase:** 2 — Language Research & Design
 **Status:** 🔨 Draft — awaiting review
-**Base:** Style C (**Natural**) · **Governing docs:** `01-language-philosophy.md` v0.3 (approved — C3 floor, S-3) · `02-syntax-exploration.md` v0.5 (evidence — §4.1 `unsafe php`, §4.5 whitelist, Scenario 9) · `03-syntax-design.md` v0.3.2 (approved — §3.7 symbol tiers, §4.7 interop, §2.12 whitelists) · `04-type-system.md` v0.2 (approved — D-33 adapters/status, no `any`, no `float`) · `05-packages-modules.md` v0.2 (approved — Composer vendoring/rewriting, root-only deps)
+**Base:** Style C (**Natural**) · **Governing docs:** `01-language-philosophy.md` v0.3 (approved — C3 floor, S-3) · `02-syntax-exploration.md` v0.6 (evidence — `unsafe php`, whitelist, Scenario 9) · `03-syntax-design.md` v0.3.3 (approved — symbol tiers, interop, whitelists) · `04-type-system.md` v0.3 (approved — D-33 adapters/status, no `any`, refined types) · `05-packages-modules.md` v0.3 (approved — Composer vendoring/rewriting, allowlists)
 
-> **What this document decides:** the exact boundary between checked WPX and native PHP — the four interop surfaces, the formal `unsafe php` contract, the **whitelist registry format** (signatures, adapters, verification status), **native class references and Composer namespace rewriting**, **WP object handling**, value-crossing rules, exception behavior, and error codes **E-WPX252–255**. It closes the last Phase 2 deferrals: 03 §8's "interop boundary typing + whitelist file formats" and 04 D-33's "format details".
->
-> **What it changes in approved docs (Appendix A):** `unsafe php` "verbatim" gains **one narrow, named exception** (installed-Composer prefixes are rewritten) and a **class-qualification rule** (absolute `\FQCN`, else E-WPX255) — 02 Scenario 9's `new LegacyCalculator()` was wrong for namespaced output and is fixed; whitelist files renamed `.txt` → `.toml` (their content format was always deferred to this milestone); 03's interop deferral row is closed; 04's stale line citations are corrected.
+> **What changed in v0.2 (review items):**
+> 1. **No hand-written registry.** Entries are **generated from real data** (`php-stubs/wordpress-stubs` or reflection against a real install), **start `unverified`**, and are promoted only by a recorded human audit. **Hard rule: every entry that appears in the docs is checked against WordPress** — this round's checks are shown with results, and the bad `wp_delete_term` entry is **withdrawn** (core: `wp_delete_term( int, string, array|string = [] ): bool|int|WP_Error`; the `0` sentinel for the default term makes it untypable).
+> 2. **Guard failure is not fatal.** Guards exist **only on nullable entries** and a mismatch yields **`null`**; non-nullable entries are asserted total by audit and are not guarded — no `TypeError` from a guard can reach production. Data-dependent functions (`get_option` → `mixed`) are narrowed to **`string?`** and 03's example now uses `?? ""`.
+> 3. **Refined types never cross the whitelist.** Params and returns are **primitives only**; `email`/`decimal`/`datetime` are parsed/formatted in WPX. `datetime` is **UTC internally**, stored/transported at the boundary as WP's `Y-m-d H:i:s` (not ISO-8601), with explicit conversion at WP's local-time columns.
+> 4. **`declare(strict_types=1)` decided:** emitted in every generated file; `unsafe php` inherits it (a documented behavior change at native call sites).
+> 5. **`unsafe php` edges closed:** `return` inside a `transaction` or `template {}` = **E-WPX256** (the compiler owns that control flow); output position = **E-WPX257**; body scanning (braces in strings/heredocs) is a **Phase 3.1 lexer** obligation.
+> 6. **Rewriting is token-based**, never textual; class names only inside strings or built at runtime are not rewritten; `WPX\*` is an explicit exemption from the absolute-name rule.
+> 7. **Allowlists are typed again:** they request a **generated signature** (unverified, root-only) rather than bare names; untypable symbols are callable only in `unsafe php` — 05's example is corrected.
+> 8. **Library protection is stated honestly:** E-WPX250 is **construct-level**; `unsafe php` can still register surface, so library blocks are scanned against a known-registration list (**E-WPX258, warning, heuristic**) — not a sandbox.
+> 9. **Housekeeping:** three active surfaces (+ JS deferred) · ASCII adapter names (`false_to_null`, `wp_error_to_result`) · one versioning scheme (per-release files, no `since`) · codes 252–258 each with one meaning · section citations only, no line numbers.
 
 ---
 
@@ -15,261 +22,296 @@
 
 | Field | Content |
 |-------|---------|
-| **Objective** | Make the native boundary **typed where it is claimed to be typed** (whitelist signatures + guards), **honest where it cannot be** (warnings, `verified`/`unverified`), and **never a trap** (C3: raw PHP anywhere, Composer classes reachable), while deciding the format that makes the whitelist maintainable per WP/PHP release. |
-| **Deliverables** | Decisions D-49…D-60 · four-surface taxonomy · `unsafe php` contract · whitelist registry schema · adapter + guard semantics · Composer/native-class rules · value-crossing table · exception policy · capability matrix · error registry E-WPX252–255 · hand walkthroughs with generated PHP · Appendix A doc edits |
-| **Dependencies** | ✅ 01 v0.3 · ✅ 02 v0.5 · ✅ 03 v0.3.2 · ✅ 04 v0.2 · ✅ 05 v0.2 · **produces:** Phase 3 grammar/compilation input · Phase 6.4 migration context · Phase 8 (JS interop, deferred) |
-| **Acceptance criteria** | ① every claimed-typed boundary has a runtime guard or a warning ② whitelist format is concrete enough to generate from ③ all 04 D-33 fields present ④ Composer rewriting consistent with 05 and Level-3 escape preserved ⑤ object types resolved-or-deferred with a destination ⑥ walkthroughs compile by hand ⑦ error codes have real failure modes ⑧ doc edits listed |
-| **Testing** | Hand walkthroughs (§4, generated PHP shown) · failure matrix (§4.7) · C3 floor check (§5) · traceability to evidence (§6) · review cycle |
+| **Objective** | Make the native boundary **typed where it claims to be** (generated signatures + nullable guards), **honest where it cannot be** (unverified status, warnings), and **never a trap** (raw PHP anywhere, Composer reachable), with a registry pipeline that cannot be hand-faked. |
+| **Deliverables** | D-49…D-61 · three-surface taxonomy · `unsafe php` contract · registry generation + schema · adapter/guard semantics · strict-types policy · Composer/native-class rules · value + timezone crossing · capability matrix (honest) · E-WPX252–258 · walkthroughs with generated PHP · Appendix A |
+| **Dependencies** | ✅ 01 v0.3 · ✅ 02 v0.6 · ✅ 03 v0.3.3 · ✅ 04 v0.3 · ✅ 05 v0.3 · **produces:** Phase 3 grammar/compilation + whitelist generator · Phase 6.4 · Phase 8 (JS) |
+| **Acceptance criteria** | ① every registry entry cited in the docs is **checked** against WP/PHP (or explicitly narrowed) ② guard failures cannot crash production ③ every refined-type rule stated ④ strict-types decided ⑤ `unsafe php` control-flow edges defined ⑥ rewriting limits stated ⑦ allowlists typed ⑧ library rule stated honestly ⑨ codes single-meaning ⑩ section-based citations |
+| **Testing** | Hand walkthroughs (§4, generated PHP) · **signatures re-checked against developer.wordpress.org this round** (§8) · failure matrix · C3 floor check · review cycle |
 
 ---
 
 ## 1. Scope: Decides vs Defers
 
-**Decides now:** interop surfaces (§3.1) · `unsafe php` contract (§3.2) · native class refs + rewriting (§3.3) · WP object policy (§3.4) · whitelist schema (§3.5) · adapters + guards (§3.6) · provenance/audit (§3.7) · Composer (§3.8) · value crossing (§3.9) · exceptions (§3.10) · error registry (§3.12)
+**Decides now:** three surfaces (§3.1) · `unsafe php` contract + control-flow edges (§3.2) · native class refs/rewriting (§3.3) · WP objects (§3.4) · registry generation/schema (§3.5) · adapters + guards (§3.6) · provenance (§3.7) · Composer (§3.8) · value & timezone crossing (§3.9) · strict types + exceptions (§3.10) · library reality (§3.11) · codes (§3.12)
 
 **Defers:**
 
 | Topic | Goes to |
 |---|---|
-| Typed WP object wrappers (`Post`, `User`, `Term`, `WP_Query`) | **Phase 6** — no driving example (03 v0.2 removed object types from params; verified line 624) |
-| JS/TS/React interop, `edit` half | Phase 8 (D-12) |
-| Whitelist generator tooling + CI wiring | Phase 3 (build spec), Phase 9 (CLI) |
-| Auto-generating typed bindings for Composer classes | post-v0.1 (binding generators are a project unto themselves) |
-| `mixed`/`array<string, mixed>` types | not planned — 04 deleted `any`; untypable APIs use `unsafe php` |
-| Nested `unsafe php` | never (meaningless: the block is already PHP) |
-| `eval`/dynamic-call policy beyond PHP's own | not a WPX concern — inside `unsafe`, PHP's rules apply |
+| Typed WP object wrappers (`Post`, `User`, `Term`, `WP_Query`) | **Phase 6** (no driving example; 03 §4.3 removed object params) |
+| JS/TS/React interop (the deferred fourth surface) | Phase 8 (D-12) |
+| Whitelist generator implementation, CI wiring, registry build | **Phase 3** |
+| `unsafe php` body scanning (strings/heredocs/braces) | **Phase 3.1 grammar** |
+| Datetime conversion helper names (`to_local`/`to_utc`) | Phase 3 (API surface; semantics decided here) |
+| Typed bindings for Composer classes | post-v0.1 |
+| `mixed` / arrays-of-unknown | not planned (04 deleted `any`) |
+| Audit-failure → build-failure policy | post-v0.1 (v0.1 records + warns) |
 
 ---
 
-## 2. Decision Log — D-49 … D-60
+## 2. Decision Log — D-49 … D-61
 
-| ID | Decision | Chosen | Evidence |
-|----|----------|--------|----------|
-| D-49 | Interop surfaces | **four: typed whitelist · `unsafe php` · Composer-native · (JS deferred)** — no fifth, no ambient PHP | §3.1 |
-| D-50 | `unsafe php` contract | **statement-only · one-way variable binding · return via `return` · declarations forbidden · legal anywhere incl. output (warned)** | §3.2 |
-| D-51 | Native class refs | **absolute `\FQCN` required (E-WPX255) · installed-package prefixes rewritten · `WPX\*` alias rewritten · unknown names pass through** | §3.3 |
-| D-52 | WP object types | **wrappers deferred to Phase 6 · objects never bind to WPX variables · IDs cross between blocks** | §3.4 |
-| D-53 | Whitelist registry | **TOML · per-release · exact per-overload · no `mixed`/`float`/`callable`/object params · call-site default insertion** | §3.5 |
-| D-54 | Adapters | **closed set: `none`, `false→null`, `wp_error→Result` · every crossing guarded by `is_*`** | §3.6 |
-| D-55 | Provenance | **`verified` requires a recorded audit · CI existence-check per release · `unverified` → E-WPX211** | §3.7 |
-| D-56 | Composer | **root-only deps · library `[native.requires]` must be satisfied by the root · vendored + namespace-rewritten · no generated bindings** | §3.8 |
-| D-57 | Value crossing | **decimal/datetime/email → string · no `float` ever · list/map → PHP array · record → assoc array · `Result` → helper object** | §3.9 |
-| D-58 | Exceptions | **propagate to WP; `transaction` rolls back then rethrows; no WPX `try`; convert inside the block** | §3.10 |
-| D-59 | Capability matrix | **per-surface can/cannot table is the honest contract** | §3.11 |
-| D-60 | Error codes | **252 unresolved native dep · 253 unchecked crossing (warn) · 254 invalid whitelist entry · 255 unqualified class (warn)** | §3.12 |
+| ID | Decision | Chosen | Where |
+|----|----------|--------|-------|
+| D-49 | Interop surfaces | **three active (typed whitelist · `unsafe php` · Composer-native) + JS deferred** | §3.1 |
+| D-50 | `unsafe php` contract | **statement-only · one-way binding · declarations forbidden · `return` banned in `transaction`/`template` (E-WPX256) · output = E-WPX257** | §3.2 |
+| D-51 | Native classes | **absolute `\FQCN` (E-WPX255) · `WPX\*` exempt · token-based rewriting · strings not rewritten** | §3.3 |
+| D-52 | WP objects | **wrappers → Phase 6 · objects never bind to WPX vars · IDs cross** | §3.4 |
+| D-53 | Registry | **generated from stubs/reflection · one file per release · primitives only · overloads by arity · call-site defaults · no `since`** | §3.5 |
+| D-54 | Adapters | **`none` · `false_to_null` · `wp_error_to_result` (ASCII) · guards only on nullable returns; mismatch → `null`** | §3.6 |
+| D-55 | Provenance | **generated = `unverified` · `verified` needs a recorded audit · CI existence check · docs entries must be checked (hard rule)** | §3.7 |
+| D-56 | Composer | **root-only deps · library `[native.requires]` satisfied by root · vendored + rewritten · no generated bindings** | §3.8 |
+| D-57 | Values & time | **primitives at the whitelist · decimal → string · datetime = UTC (`Y-m-d H:i:s`) · no implicit local conversion** | §3.9 |
+| D-58 | strict types | **`declare(strict_types=1)` in generated files; `unsafe php` inherits it** | §3.10 |
+| D-59 | Exceptions | **propagate to WP · transaction rolls back then rethrows · no WPX `try` · convert inside the block** | §3.10 |
+| D-60 | Capability matrix | **per-surface can/cannot table is the contract; library rule is construct-level** | §3.11 |
+| D-61 | Error codes | **252 unresolved dep · 253 unchecked crossing · 254 invalid registry entry · 255 unqualified class · 256 return in owned flow · 257 output-position block · 258 library registration scan** | §3.12 |
 
 ---
 
 ## 3. Specification
 
-### 3.1 The four interop surfaces (D-49)
+### 3.1 The three active surfaces (D-49)
 
 | Surface | Checked? | Use for | Cost |
 |---|---|---|---|
-| **Typed whitelist call** — `get_option("blogdescription")`, `strlen(s)` | ✅ signatures, adapters, guards | WP core + PHP built-ins with a **typable** signature | one `is_*` guard per crossing |
-| **`unsafe php { … }`** | ❌ verbatim PHP; warned | anything not covered — legacy classes, `$wpdb`, `eval`-free dynamic code, untypable APIs | visible `unsafe` + warning |
-| **Composer-native** — `\Vendor\Pkg\Class` inside `unsafe php` | ❌ (the class API is unknown to WPX) | third-party libraries | vendored + rewritten (05) |
-| *(JS/TS — Phase 8)* | — | `edit` halves | — |
+| **Typed whitelist call** — `get_option(…)`, `strlen(s)` | ✅ signature + adapter + nullable guard | WP/PHP functions with a **typable** signature | one `is_*` check on nullable returns |
+| **`unsafe php { … }`** | ❌ verbatim PHP; warned | anything else — legacy classes, `$wpdb`, untypable APIs | visible `unsafe` + warnings |
+| **Composer-native** — `\Vendor\Pkg\Class` inside `unsafe php` | ❌ (API unknown to WPX) | third-party libraries | vendored + rewritten (05) |
+| *JS/TS — Phase 8* | — | `edit` halves | — |
 
-**Never exposed:** ambient PHP calls outside these surfaces (`header()`, `session_*`, `mysqli_*` — 03 §3.7 tier 3), `mixed`/`any` values, implicit object handles, macro/reflection metaprogramming. There is **no fifth "slightly unsafe" mode** — either the signature is known and checked, or the code is visibly `unsafe`.
+**Never exposed:** ambient PHP outside these surfaces (03 §3.7 tier 3), `mixed`/`any`, implicit object handles. There is no "slightly unsafe" mode: a signature is known and checked, or the code is visibly `unsafe`.
 
-### 3.2 The `unsafe php` contract (D-50) — formalizing 02 §4.1
+### 3.2 The `unsafe php` contract (D-50)
 
 | Rule | Statement |
 |---|---|
-| **Position** | A **statement**, one or more per function/hook/endpoint body. **Not** at module level (declaration-only modules — 05 D-47). Legal in any body, **including inside `template {}`** (C3: no position is off-limits) — there it bypasses auto-escaping and adds the output warning. |
-| **Not an expression** | No `let x = unsafe php { … }`. Values leave through `return` or by computing into a bound variable's **new PHP local** (not written back — see next row). |
-| **Binding in (WPX → PHP)** | Every WPX local in scope is bound as `$name`. No globals, no `$this`, nothing else implicit. |
-| **Binding out (PHP → WPX)** | **None.** The block cannot assign to WPX variables; it returns. One-way binding keeps the dataflow readable (S-4) and prevents unchecked writes into typed state. |
-| **Return** | `return <php expr>;` returns from the **enclosing WPX function**. The function's declared type is the contract; if the PHP value does not match at runtime, PHP's own coercion/TypeError applies — and the compile emits **E-WPX253** (warning). |
-| **Declarations** | **Forbidden**: a block cannot introduce a WPX-visible function, type, model, or constant. It is code, not a declaration surface. |
-| **Nesting** | `unsafe php` inside `unsafe php` does not exist — the block is already PHP. |
-| **Diagnostics** | Every block: `WPX-WARNING: unverified native code (file:line)` in build output and a comment in generated code (02 §4.1) + **E-WPX253** when a value crosses into a declared type (or output position). |
-| **Libraries** | Allowed, but every occurrence is listed in the build summary (05 §3.1). |
+| **Position** | A statement inside a function/hook/endpoint body. Not at module level (declaration-only modules — 05 D-47). Legal in any body; inside `template {}` it is **E-WPX257** (bypasses auto-escaping) but still compiles (C3). |
+| **Not an expression** | No `let x = unsafe php { … }`; values leave via `return`. |
+| **Binding in** | Every WPX local in scope becomes `$name`. Nothing else implicit. |
+| **Binding out** | **None** — the block cannot write back into typed WPX state. |
+| **Return** | Returns from the enclosing function; the declared type is the contract. Crossing a declared type = **E-WPX253** warning (unchecked). |
+| **`return` in owned control flow** | **Forbidden** inside a `transaction` (would skip the generated commit/rollback tuple — 03 §3.6) **and** inside `template {}` (would exit mid-render). = **E-WPX256**. Emit values by assigning a PHP local and returning after the construct, or by canceling the render before the template. |
+| **Declarations** | Forbidden: no WPX-visible function/type/model/constant from inside a block. |
+| **Nesting** | Does not exist (the block is already PHP). |
+| **Parsing** | **Phase 3.1 lexer obligation:** find the closing brace by PHP lexical state (strings, comments, heredocs, nowdocs), never by counting raw `}`. |
+| **Diagnostics** | Block exists → `WPX-WARNING: unverified native code (file:line)` (02 §4.1). Value crosses a declared type → **E-WPX253**. Output position → **E-WPX257**. |
 
 ### 3.3 Native class references and rewriting (D-51)
 
-**Class names must be absolute** — `\LegacyCalculator`, `\Symfony\Uid\Uuid`. Generated files are namespaced (`namespace StudentManager;`), and PHP **does not** fall back to the global namespace for class names (unlike functions/constants). A bare `new LegacyCalculator()` would resolve to `StudentManager\LegacyCalculator` and fail at runtime. Emitting **E-WPX255** (warning) catches this at build time. *(This was a real defect in 02 Scenario 9 / 03 §4.7 — fixed there, Appendix A.)*
+**Class names must be absolute** (`\LegacyCalculator`) — generated files are namespaced and PHP does **not** fall back to global for class names. Bare → **E-WPX255** warning. *(02 Scenario 9 / 03 §4.7 had this defect; fixed.)*
 
-**Two compiler-known rewrites inside `unsafe php`** (the only exceptions to "verbatim"):
+**Two compiler-known rewrites** (the only exceptions to verbatim):
 
-| Written in WPX | Emitted in PHP | Why |
+| Written | Emitted | Why |
 |---|---|---|
-| `\Symfony\Uid\Uuid` where `Symfony\Uid` is an installed Composer package prefix | `\StudentManager\Vendor\Symfony\Uid\Uuid` | the build rewrites vendored namespaces so two plugins can vendor the same library (05 D-38); the author keeps writing the **real** library name |
-| `WPX\Result`, `WPX\Decimal`, `WPX\Util` | `\StudentManager\WPX\Result`, … | the per-artifact helper namespace (03 §3.6a) — lets native code construct `Result`/`Decimal` without hardcoding the artifact slug |
+| `\Symfony\Uid\Uuid` when `Symfony\Uid` is an installed package prefix | `\StudentManager\Vendor\Symfony\Uid\Uuid` | vendored namespaces are prefixed per artifact (05 D-38) |
+| `WPX\Result` / `WPX\Decimal` / `WPX\Util` | `\StudentManager\WPX\Result` / … | per-artifact helpers (03 §3.6a). **Exempt from the leading `\` rule** — it is a compiler alias, not a PHP class name. |
 
-Everything else is byte-identical. **Unknown class names pass through unchanged** — they may be loaded by another plugin or PHP itself; that is Level 3, and the compiler does not pretend to know them (S-3).
+- **Rewriting operates on PHP tokens, not text.** It matches `T_NAME_FULLY_QUALIFIED` tokens (including `Foo::class` when the class name is a token). Class names that exist **only inside strings** or are built dynamically at runtime (`$class = "Symfony\\…"; new $class;`) are **not** rewritten — documented, not silently mis-handled.
+- Unknown class names pass through unchanged (another plugin, or PHP itself).
 
-### 3.4 WP object types (D-52) — deferred, with a defined v0.1 rule
+### 3.4 WP object types (D-52) — deferred, rule defined
 
-- **Typed wrappers (`Post`, `User`, `Term`) are deferred to Phase 6.** Basis: 03 v0.2 already removed WP object types from endpoint params ("scalars/typed WPX values only", verified line 624), and no approved example needs one — the same "no driving example → do not design it" standard used for inheritance (04 D-25).
-- **Until then, object values never bind to WPX variables.** They exist **inside a single `unsafe php` block** (a local `$post`), and **IDs are what cross** blocks/functions: `int` post ID, `int` user ID, `int` term ID. WP's own APIs are ID-centric, so this costs nothing today.
-- Consequently **object-returning functions are not whitelisted** in v0.1 (`get_post`, `get_user_by`, …). `get_post_type(int): string?` is — it returns a scalar.
-- A library or app that must manipulate a `WP_Post` does it inside one block, or passes the ID and re-fetches.
+- Typed wrappers (`Post`, `User`, `Term`) → **Phase 6**. Basis: 03 §4.3 removed object types from endpoint params ("scalars/typed WPX values only") and no approved example needs one — the same "no driving example" standard as inheritance (04 D-25).
+- Objects **never bind to WPX variables**; they live inside one `unsafe php` block, and **IDs** (`int`) cross between blocks/functions.
+- Object-returning functions (`get_post`, `get_user_by`) are **not whitelisted** in v0.1; scalar-returning ones (`get_post_type`) are.
 
-### 3.5 Whitelist registry (D-53)
+### 3.5 The whitelist registry (D-53)
 
-Two files in the compiler repo, **TOML**, versioned per release: `wp-core-symbols.toml`, `php-core-symbols.toml` (renamed from `.txt` — the format was deferred to this milestone, so the extension was never a decision).
+**Generation, not authorship (D-55/D-53).** The registry is produced from **real data** — `php-stubs/wordpress-stubs` or reflection over a real WP install — never typed by hand as a first step:
+
+1. generator emits candidates for every function/overload it can type;
+2. every candidate lands as `status = "unverified"`;
+3. a **human audit** promotes an entry to `verified` with a recorded reference;
+4. **hard rule: every entry that appears in the documentation is checked against WordPress** — if the check disagrees, the example is wrong, not the core.
+
+**One file per release** (`registry/wp-6.5.toml`, `registry/php-8.2.toml`) — the filename is the version; there is no `since`/`until` field.
 
 ```toml
-# wp-core-symbols.toml (excerpt)
-schema = 1
+# registry/php-8.2.toml (excerpt — every entry below was checked; §8)
+[[function]]
+symbol  = "strlen"
+params  = ["string"]
+returns = "int"
+adapter = "none"
+status  = "verified"
+audit   = "php-8.2/strlen"
 
-[[release]]
-wp    = "6.5"
+# registry/wp-6.5.toml (excerpt)
+[[function]]
+symbol  = "get_post_type"
+params      = ["int"]                   # the WP_Post overload is not exposed
+returns     = "string?"                # string|false → string?
+adapter     = "false_to_null"
+status      = "verified"
+audit       = "wp-6.5/get_post_type"
 
-  [[release.function]]
-  symbol  = "get_option"
-  params  = ["string", { type = "string", default = "\"\"" }]
-  returns = "string"
-  adapter = "none"
-  status  = "verified"
-  audit   = "wp-6.5/get_option"
-  since   = "2.0"
+[[function]]
+symbol        = "get_option"
+params        = ["string", { type = "string", default = "\"\"" }]
+returns       = "string?"
+adapter       = "none"
+narrowed_from = "mixed"                # manual narrowing — must be nullable
+status        = "verified"
+audit         = "wp-6.5/get_option"
 
-  [[release.function]]
-  symbol  = "get_post_type"
-  params  = ["int"]
-  returns = "string"
-  adapter = "false→null"          # return type becomes string?
-  status  = "verified"
-  audit   = "wp-6.5/get_post_type"
-  since   = "3.1"
-
-  [[release.function]]
-  symbol  = "wp_delete_term"
-  params  = ["int", "string", "int", "bool"]
-  returns = "bool"
-  adapter = "wp_error→Result"     # return type becomes Result<bool>
-  status  = "verified"
-  audit   = "wp-6.5/wp_delete_term"
-  since   = "2.3"
+[[function]]
+symbol  = "wp_create_user"
+params  = ["string", "string", { type = "string", default = "\"\"" }]
+returns = "int"                        # success type only
+adapter = "wp_error_to_result"         # Result<int>
+status  = "verified"
+audit   = "wp-6.5/wp_create_user"
 ```
 
 | Field | Rule |
 |---|---|
-| `symbol` | exact PHP name; **never renamed** (02 §4.1: WP/PHP symbols keep their real names) |
-| `params` | WPX types only: `string` `int` `bool` `decimal` `datetime` `email` `list<T>` `map<K,V>` · **trailing** params may carry a literal default · **`mixed`, `float`, `callable`, and object types are rejected** (E-WPX254) |
-| `returns` | a WPX type; with `wp_error→Result` this is the **success** type |
-| `adapter` | one of the three (§3.6) |
-| `status` | `verified` or `unverified` (§3.7) |
-| `audit` | required iff `verified`; must resolve to an audit record |
-| `since` | minimum WP/PHP version — lets the registry serve several declared minimums |
+| `symbol` | exact PHP name; never renamed (02 §4.1) |
+| `params` | **primitive WPX types only** (`string` `int` `bool`); trailing params may carry a literal default; `mixed`/`float`/`callable`/object/refined types are rejected (**E-WPX254**) |
+| `returns` | **primitive** (`string` `int` `bool`), optionally nullable (`string?`); with `wp_error_to_result` this is the success type |
+| `adapter` | `none` · `false_to_null` · `wp_error_to_result` |
+| `narrowed_from` | required when a human narrowed an untypable stub return (`mixed`); the entry **must be nullable** |
+| `status` | `verified` / `unverified` |
+| `audit` | required iff `verified`; must resolve to a check record |
+| `overloads` | separate rows, keyed by arity |
 
-- **Overloads are separate entries**, keyed by arity. `current_user_can(string): bool` and `current_user_can(string, int): bool` are two rows; a symbol/arity with no row is **not whitelisted**.
-- **Optional defaults are filled at the call site by the compiler.** WPX cannot inject defaults into WP's function, so `get_option("blogdescription")` compiles to `get_option('blogdescription', '')` — the declared default, not WP's `false`, is what the type promises. This is how 03's approved `return get_option("blogdescription")` in a `: string` function stays **true** rather than accidentally relying on the option existing. The entry describes the **WPX-facing** contract; where WP's own parameter is `mixed` (its `$default`), the compiler always supplies the typed default, so `mixed` never reaches WPX.
-- **Untypable APIs are omitted on purpose** — `wp_insert_post` takes `array<string, mixed>` and returns `int|WP_Error`; `get_option`'s array overload; anything with `callable`. They are reachable through `unsafe php` (§4.4 shows the manual `WP_Error → Result` pattern). This is the honest alternative to `any`.
-- **Project allowlists** (`wpx.toml [allowlists]`, **root only** — 05 D-45) add **symbol names**, not signatures: an allowlisted unknown symbol is callable as **unverified** (E-WPX211), never silently typed.
+- **Why `get_option` is `string?`:** core returns `mixed` — arrays, scalars, objects; `pre_option_*` / `option_*` filters can change the type. A plain `string` would be a false guarantee. The narrowed entry accepts **`string` only**, and the guard turns anything else into `null`. 03's example accordingly becomes `get_option("blogdescription") ?? ""`.
+- **Optional defaults are filled at the call site.** WPX cannot inject defaults into WP's function, so `get_option("x")` emits `get_option('x', '')`. Where WP's own parameter is `mixed` (its `$default`), the compiler always passes the typed default, so `mixed` never reaches WPX.
+- **Untypable APIs are omitted on purpose**: `wp_insert_post` (`array<string,mixed>` in, `int|WP_Error` out), `wp_delete_term` (below), anything taking `callable`. They remain reachable via `unsafe php` (§4.4).
+- **`wp_delete_term` is the worked rejection** (checked this round): core is `wp_delete_term( int $term, string $taxonomy, array|string $args = array() ): bool|int|WP_Error` — three params, and **`0` means "attempted to delete the default term"**. No primitive return type can represent `true | false | 0 | WP_Error` truthfully, so **it is not whitelisted**; call it in `unsafe php`.
+- **Project allowlists (05 `[allowlists]`, root only) request generated signatures:** `wp = ["wp_strip_all_tags"]` asks the build to emit that symbol's stub signature as an `unverified` entry and **silence E-WPX211 for this project**. If the symbol is not in the stubs (plugin-defined code) or no typable signature can be produced, the call is **E-WPX254** with the hint *"use `unsafe php`"*. An allowlist never grants an untyped call — there is no `any` to grant.
 
-### 3.6 Adapters and crossing guards (D-54)
+### 3.6 Adapters and guards (D-54)
 
-**Closed set of three** — anything else (e.g. `0→null`, `""→null`, `array→list`) is not expressible; use `unsafe php`:
+**Three adapters, ASCII names:**
 
-| Adapter | Entry return | Emitted check | WPX type |
-|---|---|---|---|
-| `none` | `T` | value guard only | `T` |
-| `false→null` | `T` (`T\|false` in PHP) | `if ($r === false) return null;` then guard | `T?` |
-| `wp_error→Result` | `T` (`T\|WP_Error`) | `if (is_wp_error($r)) return Result::failure(code, msg);` then guard | `Result<T>` |
+| Adapter | Entry return in PHP | WPX result |
+|---|---|---|
+| `none` | `T` | `T` (or `T?` if declared nullable, guarded) |
+| `false_to_null` | `T\|false` | `T?` — `false` → `null` |
+| `wp_error_to_result` | `T\|WP_Error` | `Result<T>` — `WP_Error` → `failure(code, message)` |
 
-**Every crossing is guarded** — the compiler emits `is_string` / `is_int` / `is_bool` / `is_array` / `is_null` on the returned value (declared type decides which). A mismatch **throws a native `TypeError` naming the symbol** — same category as 04's E-WPX236 (program error, loud, never silent garbage). This is what makes "checked at the boundary" a fact rather than a claim (S-3): the *static* signature is proven cheaply at runtime on every call, at the cost of one predicate.
+**Guard policy — no fatal guards:**
 
-**No float crossing exists** (04 D-18): a PHP built-in whose parameter is `float` (`number_format`, `round`) is **not whitelisted for decimal arguments**; decimals are strings (§3.9) and money never touches float.
+- A guard is emitted **only for entries declared nullable** (`T?`, including `false_to_null`). On mismatch the call evaluates to **`null`** — one `is_*` check, never a thrown `TypeError`.
+- Non-nullable entries (`strlen(): int`, `current_user_can(): bool`) are **asserted total by the audit** and are **not guarded**. A wrong non-nullable entry is a registry defect caught by review/CI (E-WPX254 class), not a runtime policy.
+- `wp_error_to_result` checks `is_wp_error` first, then guards the success value; a `WP_Error` **never** becomes `null` — it becomes a typed failure.
+- **No float** anywhere (04 D-18); no refined types (§3.9).
+- Cost: one predicate per nullable crossing — negligible against the DB/HTTP work these calls do.
 
-### 3.7 Provenance: verified vs unverified (D-55)
+### 3.7 Provenance (D-55)
 
-- `verified` = the signature/adapter was checked against the WP/PHP reference and recorded in `audit` (e.g. `wp-6.5/get_option`, linking to the doc URL and the audit date).
-- CI (Phase 3) asserts, per supported release: the symbol **exists** (`function_exists`) and its **required-arity** call is possible — a removed/renamed core function cannot quietly rot in the registry.
-- `unverified` entries are legal and useful (new APIs land before an audit) but **every call site emits E-WPX211** — the approved mechanism (03 D-13.2, 04 D-33). The compiler never presents an unverified signature as proven.
-- Registry changes are **reviewed PRs** (03 D-13.2); a malformed entry (missing adapter/audit, forbidden type) fails the registry build with **E-WPX254**.
+- **Generated = `unverified`.** No generator output is ever `verified` by default.
+- **`verified` requires** a recorded audit: reference URL or stub commit, the checked signature, and the date. CI asserts the symbol **exists** in each supported release and that the arity is callable (`function_exists` + reflection where available).
+- **`unverified` entries** are legal but every call site emits **E-WPX211** (03 D-13.2, 04 D-33) — the compiler never presents an unverified signature as proven.
+- **Docs check (hard rule):** any entry cited in a design document is verified against WordPress/PHP before the document ships. This round's checks and the withdrawn entry are in §8.
+- Registry changes are reviewed PRs; malformed entries fail with **E-WPX254**.
 
-### 3.8 Composer packages (D-56)
+### 3.8 Composer (D-56)
 
-Inherits 05's decisions: root-only `[dependencies]`, `composer install --no-scripts --no-plugins`, **namespace rewriting** (`Symfony\Uid` → `<ArtifactSlug>\Vendor\Symfony\Uid`), `composer audit` recorded, and the documented global-function/constant risk.
+Inherits 05: root-only `[dependencies]`, `composer install --no-scripts --no-plugins`, **namespace rewriting** per artifact, `composer audit` recorded, global-function/constant risk documented.
 
 Adds:
 
-- **No generated bindings.** WPX does not synthesize typed wrappers for third-party classes (a binding generator is its own project). Use the class inside `unsafe php` (§4.6) or write a **normal WPX function** that wraps it (§4.6's `new_reference`) — the wrapper's signature is then subject to the normal type rules.
-- **Libraries may *require* native packages without declaring them.** A library manifest lists `[native.requires] "symfony/uid" = "^6"`; the **root app** must resolve each into its own `[dependencies]`. Build checks every library's `[native.requires]` ⊆ root's resolved Composer set — unsatisfied = **E-WPX252**. (Vendoring stays artifact-level and root-owned, consistent with 05 D-45's allowlist rule.)
-- **Unresolved declared dependency** (missing `vendor/`, lock mismatch, unsatisfied library requirement) = **E-WPX252** at build — never a runtime "class not found" surprise for a *declared* dependency.
-- **Unknown classes inside `unsafe php` are not an error** — they may belong to another plugin; PHP's autoloader decides at runtime (§3.3).
+- **No generated bindings** — a Composer class is used inside `unsafe php`, optionally wrapped by an ordinary WPX function (§4.6).
+- **Libraries declare `[native.requires]`; the root satisfies it.** Build checks each library requirement is resolved by the root's Composer set; unsatisfied = **E-WPX252**.
+- **Unresolved declared dependency** (missing vendor, lock mismatch) = **E-WPX252** at build.
+- **Unknown classes inside `unsafe php` are not errors** — another plugin may load them at runtime.
 
-### 3.9 Value crossing (D-57)
+### 3.9 Values and time (D-57)
 
-| WPX value | In PHP | Notes |
+| WPX | In PHP | Notes |
 |---|---|---|
-| `string` / `email` | `string` | email is a `string` refinement; no separate native type |
-| `int` | `int` (64-bit) | overflow is PHP's own (64-bit platform assumption stated in 04 §3.1) |
-| `bool` | `bool` | whitelisted `bool` returns are values, not failures (`current_user_can`) |
-| `decimal(p,s)` | **`string`** | bcmath-compatible; **never `float`** — 02 §4.2, 04 D-18 |
-| `datetime` | `string` (ISO-8601) | parsing/formatting stays in WPX or is explicitly done natively |
-| `list<T>` / `map<K,V>` | PHP `array` | copy-on-write; value semantics preserved (04 §3.14) |
-| record | PHP associative `array` | structural; key order is not part of the type |
-| `Result<T>` | `<ArtifactSlug>\WPX\Result` object | the **same class** across packages (05 §3.5); `WPX\Result` shorthand inside `unsafe php` |
-| WP object (`$post`, …) | PHP object | **confined to one block**; IDs cross (§3.4) |
+| `string` | `string` | includes `email` (validated in WPX) |
+| `int` | `int` (64-bit) | platform assumption stated in 04 |
+| `bool` | `bool` | failures are separate (`false_to_null`) |
+| `decimal(p,s)` | **`string`** | bcmath-compatible; never `float` |
+| `datetime` | **`string` — UTC `Y-m-d H:i:s`** | see below |
+| `list<T>`/`map<K,V>` | PHP `array` | copy-on-write |
+| record | PHP associative `array` | structural, key order irrelevant |
+| `Result<T>` | `<ArtifactSlug>\WPX\Result` | one class across packages (05) |
+| WP object | PHP object | confined to one block; IDs cross |
 
-No implicit conversions at the boundary: a `decimal` handed to native code is a string, and native code returning a number for a `decimal` position is accepted only if the guard for `string` passes — otherwise a loud `TypeError` (annotate/normalize in PHP).
+**Timezone decision:** WPX `datetime` is **UTC internally**. The **canonical boundary form is a UTC `Y-m-d H:i:s` string** — WordPress's own format, not ISO-8601 (correcting v0.1). `datetime(string)` also accepts ISO-8601 input with an explicit offset and normalizes it to UTC (04 §3.5, §3.10). WordPress stores local time (`post_date`) and GMT (`post_date_gmt`) in **separate columns**; the compiler performs **no** implicit local↔UTC conversion, because guessing the column would be hidden magic. Apps convert explicitly; conversion helper names are a Phase 3 API decision, the semantics are fixed here.
 
-### 3.10 Exceptions (D-58)
+**Refined types never cross the whitelist:** `decimal`, `datetime`, and `email` are produced by WPX parsing/validation after the value arrives as a primitive. A native function cannot "return a decimal" — it returns a string, and WPX decides whether it parses.
 
-- A PHP exception thrown inside `unsafe php` **propagates to WordPress's handler** exactly like a normal plugin — documented boundary behavior (03 §2.3, S-3). WPX has no `try`/`catch` (04's error model is `Result`).
-- Inside a generated **`transaction`**, the body's existing `try/catch` **rolls back and rethrows** (03 §3.6) — native exceptions cannot leave a transaction half-committed.
-- To convert a native failure into WPX's error model, **write the try/catch inside the block and return a `Result`** (§4.4). This keeps the conversion visible at the exact line where it happens.
-- A guard failure (§3.6) is a native `TypeError` — deliberately the same category: loud, attributable, never a wrong value.
+### 3.10 strict types and exceptions (D-58, D-59)
 
-### 3.11 Capability matrix (D-59) — the honest contract
+**`declare(strict_types=1);` is emitted in every generated PHP file.** Consequences, stated once:
 
-| Capability | Whitelist | `unsafe php` | Composer-native |
+- A whitelisted call passing a `decimal` (a PHP string) to a `string` parameter is fine; passing a `float` to `string` would throw — the **float-for-money leak cannot happen silently**.
+- **`unsafe php` inherits strict mode.** Calls made inside the block are checked against the callee's parameter types (`strlen(5)` throws; `strlen((string) 5)` works). This is a real difference from a typical plugin file and is documented at the block. PHP's *internal* coercions inside expressions are unaffected (`"5" + 1` still works).
+- The alternative — strict mode off — silently coerces floats to strings at exactly the boundary this milestone exists to protect, so it was rejected.
+
+**Exceptions:** propagate to WordPress as normal plugin behavior (03 §2.3, S-3). Inside `transaction`, the generated `try/catch` **rolls back and rethrows** (03 §3.6). WPX has no `try`; to convert a native failure, write the `try/catch` **inside** the block and return a `Result` (§4.4). `return` inside a block in transactional/template flow is **E-WPX256**.
+
+### 3.11 Library reality and the capability matrix (D-60)
+
+- **E-WPX250 (05) is construct-level only.** A library cannot *declare* `endpoint`/`hook`/`filter`/`postType`/`block`/`admin_page`, but it **can** call `register_rest_route`, `add_action`, etc. inside `unsafe php`.
+- **Therefore:** the build **scans library `unsafe php`** for a fixed list of known registration/action entry points (`register_rest_route`, `add_action`, `add_filter`, `register_post_type`, `register_block_type`, `add_menu_page`, `wp_schedule_event`, …) and reports each as **E-WPX258 (warning)** in the build summary and in the consumer's build.
+- **This is a heuristic, not a sandbox.** Aliases, `call_user_func`, and string-built calls evade it. The docs, the capability matrix, and E-WPX250's wording must not claim more. A library author who wants code review to pass writes registrations in the app.
+- Banning `unsafe php` in libraries was rejected: it would violate C3 for library authors and force copy-paste between packages.
+
+**Capability matrix — the honest contract** (what each surface actually guarantees):
+
+| Capability | Typed whitelist | `unsafe php` | Composer-native |
 |---|---|---|---|
-| Call WP/PHP functions | ✅ typed, guarded | ✅ | — |
-| Register WP surface (endpoints/hooks/blocks) | ✅ via constructs only | ✅ (but **libraries**: E-WPX250) | — |
-| Use `WP_Post`/`WP_User` objects | ❌ (Phase 6 wrappers) | ✅ inside one block | ✅ |
-| Return objects to WPX variables | — | ❌ (IDs instead) | ❌ |
+| Call WP/PHP functions | ✅ typed signature + nullable guard | ✅ (checked only by PHP at runtime) | — |
+| Register WP surface (endpoints/hooks/blocks) | ✅ via constructs only | ✅ — **including from a library** (E-WPX258 warns) | — |
+| Use WP objects (`WP_Post`, `WP_User`) | ❌ (wrappers: Phase 6) | ✅ confined to one block | ✅ |
+| Return objects to WPX variables | — | ❌ (IDs cross) | ❌ |
 | Third-party classes | ❌ | ✅ | ✅ (rewritten) |
-| Typed method signatures | ✅ functions only | ❌ | ❌ |
-| Guaranteed no crash | ✅ guard → `TypeError` | ❌ warned | ❌ warned |
-| Money/decimals | ✅ string-backed | ✅ (author's responsibility) | ✅ |
+| Compile-time type proof | ✅ (registry audit) | ❌ warned | ❌ warned |
+| Prevent a silent wrong value | ✅ nullable mismatch → `null` | ❌ author's responsibility | ❌ author's responsibility |
+| Keep a library from registering surface | ✅ construct-level (E-WPX250) | ❌ **heuristic scan only** (E-WPX258) | ✅ no API key to WP |
+| Money/decimals | ✅ string-backed, no float | ✅ author's responsibility | ✅ |
 
-### 3.12 Error registry (E-WPX252–255)
+### 3.12 Error registry (E-WPX252–258)
 
-| Code | Meaning | When |
+| Code | One meaning | When |
 |---|---|---|
-| **E-WPX252** | declared/required native (Composer) dependency unresolved — missing vendor, lock mismatch, or a library's `[native.requires]` not satisfied by the root | build |
-| **E-WPX253** | unchecked native crossing — `unsafe php` returns into a declared WPX type, or a block appears in output position (**warning**) | compile |
-| **E-WPX254** | invalid whitelist entry — schema, forbidden type (`mixed`/`float`/`callable`/object), missing adapter/audit for `verified` | build (registry CI) |
-| **E-WPX255** | unqualified class reference inside `unsafe php` (hint: `\Fully\Qualified`) (**warning**) | compile |
+| **E-WPX252** | declared/required native (Composer) dependency unresolved | build |
+| **E-WPX253** | unchecked native crossing — `unsafe php` returns into a declared WPX type (**warning**) | compile |
+| **E-WPX254** | invalid registry/allowlist entry — schema, forbidden type, missing audit, untypable allowlisted symbol | build |
+| **E-WPX255** | unqualified class reference inside `unsafe php` (**warning**) | compile |
+| **E-WPX256** | `return` inside `unsafe php` in a `transaction` or `template` (compiler-owned flow) | compile |
+| **E-WPX257** | `unsafe php` in output position — bypasses auto-escaping (**warning**) | compile |
+| **E-WPX258** | library `unsafe php` references a known registration entry point (**warning, heuristic**) | build |
 
-Existing codes are reused, not duplicated: unknown symbol = **E-WPX211**; type errors at call sites = **E-WPX230**; `Result` unused = **E-WPX213**. 256+ remain free.
+Unknown symbol = E-WPX211; call-site type errors = E-WPX230; unused `Result` = E-WPX213. 259+ free.
 
 ---
 
 ## 4. Hand Walkthroughs (generated PHP shown)
 
-**4.1 Whitelisted calls from 03 §4.7** — `get_option`, `strlen`:
+**4.1 Primitive entry + narrowed, guarded entry** (03 §4.7, updated):
 
 ```rust
 fn blog_tagline(): string {
-    return get_option("blogdescription")        // verified entry; default filled at call site
+    return get_option("blogdescription") ?? ""   // entry is string? — data-dependent
 }
-
 fn char_count(text: string): int {
-    return strlen(text)                         // PHP tier-2 built-in
+    return strlen(text)                          // total entry, no guard
 }
 ```
 
 ```php
+declare(strict_types=1);
 function blog_tagline(): string {
     $__r = \get_option('blogdescription', '');
-    if (!\is_string($__r)) { throw new \TypeError('get_option: expected string'); }
-    return $__r;
+    $__r = \is_string($__r) ? $__r : null;   // nullable guard
+    return $__r ?? '';
 }
 function char_count(string $text): int {
-    return \strlen($text);
+    return \strlen($text);                   // no guard — audit asserts int
 }
 ```
 
-✅ Signature true (default inserted) · guard emitted · no `float` · no `unsafe`.
+✅ A different option type yields `""`, not a fatal · no `float` · 03's example is true rather than lucky.
 
-**4.2 Adapter `false→null`** — 04 §3.5's `get_post_type`:
+**4.2 `false_to_null`** (04 §3.5's `get_post_type`):
 
 ```rust
 fn kind_of(post_id: int): string? {
@@ -281,36 +323,32 @@ fn kind_of(post_id: int): string? {
 function kind_of(int $post_id): ?string {
     $__r = \get_post_type($post_id);
     if ($__r === false) { return null; }
-    if (!\is_string($__r)) { throw new \TypeError('get_post_type: expected string'); }
-    return $__r;
+    return \is_string($__r) ? $__r : null;       // guard → null, never throws
 }
 ```
 
-✅ `null` means failed lookup (04's guard trace holds) · `false` never leaks as a value.
-
-**4.3 `unsafe php` from 02 Scenario 9** — with the qualification/rewrite rules:
+**4.3 `unsafe php`** (02 Scenario 9, fixed):
 
 ```rust
 fn legacy_bonus(amount: decimal): decimal {
     unsafe php {
         // WPX-WARNING: unverified native code (bonus.wpx:8:5) [E-WPX253]
         $legacy = new \LegacyCalculator();
-        return $legacy->compute($amount);      // decimal → PHP string
+        return $legacy->compute($amount);       // decimal → PHP string
     }
 }
 ```
 
 ```php
+declare(strict_types=1);
 function legacy_bonus(string $amount): string {
     // WPX-WARNING: unverified native code (bonus.wpx:8:5) [E-WPX253]
     $legacy = new \LegacyCalculator();
-    return $legacy->compute($amount);          // unchecked crossing (declared decimal)
+    return $legacy->compute($amount);           // strict mode applies to calls here
 }
 ```
 
-✅ Absolute class name · verbatim interior · one warning per boundary · no `$` outside the block (03 D-6).
-
-**4.4 Untypable API by hand** — `wp_insert_post` (`array<string,mixed>` in, `int|WP_Error` out) is **not** whitelistable; the adapter is written visibly:
+**4.4 Untypable API by hand** (`wp_insert_post` — `array<string,mixed>` in, `int|WP_Error` out):
 
 ```rust
 fn create_draft(title: string): Result<int> {
@@ -321,73 +359,70 @@ fn create_draft(title: string): Result<int> {
             "post_type"   => "post",
         ], true);
         if (\is_wp_error($result)) {
-            return WPX\Result::failure(
-                $result->get_error_code(),
-                $result->get_error_message()
-            );
+            return WPX\Result::failure($result->get_error_code(), $result->get_error_message());
         }
         return WPX\Result::success((int) $result);
     }
 }
 ```
 
-✅ `WP_Error` becomes `Result` at the exact line · `WPX\Result` rewrites to `StudentManager\WPX\Result` · E-WPX253 warns (unchecked). **This is why the registry may omit APIs**: the escape is typed at the *function* signature even though the interior is not.
+✅ `WP_Error` becomes `Result` at the visible line · `WPX\Result` rewrites to `StudentManager\WPX\Result` · E-WPX253 warns.
 
-**4.5 Whitelisted `wp_error→Result` adapter** — where the signature *is* typable:
+**4.5 `wp_error_to_result` (verified entry)** — `wp_create_user`:
 
 ```rust
-fn delete_tag(term_id: int): Result<bool> {
-    return wp_delete_term(term_id, "post_tag", 0, true)
+fn register_user(name: string, pass: string, mail: string): Result<int> {
+    return wp_create_user(name, pass, mail)
 }
 ```
 
 ```php
-function delete_tag(int $term_id): \StudentManager\WPX\Result {
-    $__r = \wp_delete_term($term_id, 'post_tag', 0, true);
+function register_user(string $name, string $pass, string $mail): \StudentManager\WPX\Result {
+    $__r = \wp_create_user($name, $pass, $mail);
     if (\is_wp_error($__r)) {
         return \StudentManager\WPX\Result::failure($__r->get_error_code(), $__r->get_error_message());
     }
-    if (!\is_bool($__r)) { throw new \TypeError('wp_delete_term: expected bool'); }
-    return \StudentManager\WPX\Result::success($__r);
+    return \StudentManager\WPX\Result::success($__r);   // audit asserts int
 }
 ```
 
-✅ `Result<bool>` composes with 03's `?`/`match` · failure codes are WP's own strings (03's `failure(code, msg)` shape).
+Checked: `wp_create_user( string $username, string $password, string $email = '' ): int|WP_Error` — no hidden sentinel, success type is `int`.
 
-**4.6 Composer class + rewriting** — app slug `student-manager`:
+**4.6 Composer + token rewriting** (app slug `student-manager`):
 
 ```rust
 fn new_reference(): string {
     unsafe php {
-        return (string) \Symfony\Uid\Uuid::v4();     // author writes the real library name
+        return (string) \Symfony\Uid\Uuid::v4();
     }
 }
 ```
 
 ```php
-function new_reference(): string {
-    // WPX-WARNING: unverified native code … [E-WPX253]
-    return (string) \StudentManager\Vendor\Symfony\Uid\Uuid::v4();   // rewritten
-}
+return (string) \StudentManager\Vendor\Symfony\Uid\Uuid::v4();   // token rewrite
 ```
 
-✅ Real name in source · rewritten at build · unknown classes untouched · second plugin builds `ShopManager\Vendor\…` with no fatal (05's vendoring rule).
+A class name built into a string (`$c = "Symfony\\Uid\\Uuid"; new $c;`) is **not** rewritten — documented.
 
 **4.7 Failure matrix:**
 
 | Case | Result |
 |---|---|
-| `get_option` called with `int` | E-WPX230 (signature mismatch) |
-| unknown symbol called directly | E-WPX211 warning (+ registry hint) |
-| new `mixed`-returning symbol added to registry | E-WPX254 (registry CI) |
-| `new LegacyCalculator()` inside `unsafe php` | E-WPX255 warning (hint `\LegacyCalculator`) |
-| `unsafe php` returns array where `string` declared | compiles; guard not applied inside block — E-WPX253 warning, then PHP `TypeError` at runtime (`function(): string` return) |
-| whitelisted call returns array where `string` declared (e.g. `get_option` on an array option) | **guard throws** `TypeError('get_option: expected string')` — loud, not garbage |
-| `let x = unsafe php { … }` | syntax error (statement only, §3.2) |
-| `unsafe php` at module level | rejected: modules are declaration-only (05 D-47) — code must live in a function/hook/endpoint body |
-| library declares `[native.requires] "symfony/uid"`, root doesn't | **E-WPX252** |
-| `$result = get_post($id); $result->post_title` in WPX | object bindings don't exist (D-52) — use `unsafe php` or an ID |
-| exception thrown by `LegacyCalculator` in a `transaction` | rollback, then rethrow (03 §3.6) |
+| `get_option` returns an array (filter changed it) | `null` → `?? ""`; **no crash** |
+| `get_post_type` returns `false` | `null` (adapter) |
+| non-nullable entry turns out wrong | registry defect (review + CI); no guard by design |
+| `wp_delete_term` used as a typed call | not whitelisted — compile says use `unsafe php` (or E-WPX211 if allowlisted then rejected) |
+| `unsafe php` returns array where `string` declared | E-WPX253 warning; PHP return-type `TypeError` (loud, from PHP itself) |
+| `return` inside `unsafe php` in `transaction` | **E-WPX256** |
+| `return` inside `unsafe php` in `template {}` | **E-WPX256** |
+| `unsafe php` in template, no return | compiles; **E-WPX257** warning |
+| `let x = unsafe php { … }` | syntax error (statement only) |
+| `unsafe php` at module level | rejected (05 D-47) |
+| `new LegacyCalculator()` inside a block | E-WPX255 warning |
+| library's `unsafe php` calls `register_rest_route` | **E-WPX258** warning (heuristic) |
+| library declares `[native.requires]`, root lacks it | **E-WPX252** |
+| allowlist `acme_plugin_fn` (not in stubs) | **E-WPX254**, hint `unsafe php` |
+| exception inside a `transaction` block | rollback, then rethrow |
 
 ---
 
@@ -395,10 +430,10 @@ function new_reference(): string {
 
 | Constraint | Check | Verdict |
 |---|---|---|
-| **C1 Safety** | every claimed-typed crossing is **guarded** (S-3 made literal) · `false`-on-failure mapped explicitly (§3.6) · `WP_Error` never silently swallowed (`Result` or `unsafe`) · no `float` for money · no objects in WPX state · `unsafe` always visible+warned · unverified symbols warn (E-WPX211) · allowlists root-only | ✅ design / ⚠️ **untested** |
-| **C2 Performance** | one `is_*` predicate per whitelisted crossing (negligible vs DB/HTTP) · no reflection, no runtime registry · `unsafe php` compiles to itself · rewriting is build-time | ✅ design / ⚠️ **untested** |
-| **C3 Power (never trapped)** | `unsafe php` legal in **every** body incl. output · Composer classes reachable by real name · unknown classes pass through · untypable APIs always callable natively · allowlists extend symbols · **nothing requires rewriting the file** | ✅ design / ⚠️ **untested** |
-| **C4 Feasibility** | data-driven whitelist + code templates; guards/adapters are mechanical; rewriting is existing Strauss technique; CI existence check is `function_exists` | ✅ design / ⚠️ **untested** |
+| **C1 Safety** | false guarantees removed (`get_option` is `string?`) · guard mismatch → `null`, **never a fatal** · strict types stops silent float→string money leaks · failure values adapted explicitly · no objects in WPX state · `unsafe` visible+warned · unverified warns · allowlists root-only · **library rule stated as construct-level** | ✅ design / ⚠️ **untested** |
+| **C2 Performance** | guards only on nullable returns (one predicate) · no reflection at runtime · registry is data · rewriting build-time | ✅ design / ⚠️ **untested** |
+| **C3 Power (never trapped)** | `unsafe php` in every body incl. output (warned) · Composer classes by real name · unknown classes pass through · untypable APIs always callable · allowlists generate real signatures · nothing requires rewriting the file | ✅ design / ⚠️ **untested** |
+| **C4 Feasibility** | data-driven registry, mechanical guards, existing Strauss-style rewrite, `function_exists` CI | ✅ design / ⚠️ **untested** |
 
 ---
 
@@ -406,18 +441,18 @@ function new_reference(): string {
 
 | Rule | Evidence | New? |
 |---|---|---|
-| Four surfaces / no ambient PHP | 02 §4.1 raw PHP; 03 §3.7 tiers; 02 Scenario 9 | taxonomy **new**, surfaces evidenced |
-| `unsafe php` = verbatim, one-way binding, return crosses | 02 §4.1 (rules table, verified) | formalization (2 rules tightened: statement-only, no writes back) |
-| `$` marks native territory | 03 §2.2/D-6 (line 106) | ✅ evidenced |
-| Whitelist + maintainer + reviewed PRs | 02 §4.5; 03 §2.12; 03 D-13.2 | ✅ evidenced |
-| Signature + adapter + `verified`/`unverified` | **04 D-33, §3.5** (approved) | ✅ evidenced; format **new** |
-| No `any`, no `float` | 04 D-16/D-18 | ✅ evidenced |
-| Composer vendored + namespace-rewritten | **05 D-38, §3.4–3.5** | ✅ evidenced (consumed) |
-| Helpers per artifact (`WPX\Result`) | 03 §3.6a; 05 §3.5 | ✅ evidenced |
-| Absolute class names | PHP name-resolution fact; **02's example was wrong** (flagged/fixed) | **new** (defect fix) |
-| WP object wrappers deferred | 03 §4.3 "object types removed" (line 624) + 03 §8 | deferral **evidenced** |
-| Exceptions propagate / transaction rethrows | 02 §4.1; 03 §2.3; 03 §3.6 | ✅ evidenced |
-| Codes 252–255 | free after 2.4's 240–251 | **new** |
+| Three surfaces, no ambient PHP | 02 §4.1; 03 §3.7 tiers; 02 Scenario 9 | taxonomy **new**, surfaces evidenced |
+| `unsafe php` verbatim + one-way binding | 02 §4.1 rules table | formalization (2 tightenings: statement-only, no writes back) |
+| `$` marks native territory | 03 D-6 | ✅ evidenced |
+| Whitelist + maintainer + reviewed PRs | 02 §4.5; 03 D-13.2 | ✅ evidenced |
+| Signature + adapter + status | 04 D-33, §3.5 | ✅ evidenced; format **new** |
+| No `any`, no `float`, refined types | 04 D-16/D-18/D-21 | ✅ evidenced |
+| Composer vendored + rewritten | 05 D-38, §3.4–3.5 | ✅ evidenced |
+| Helpers per artifact | 03 §3.6a; 05 §3.5 | ✅ evidenced |
+| Absolute class names | PHP name-resolution fact; 02's example was wrong | **new (defect fix)** |
+| WP object wrappers deferred | 03 §4.3 + §8 | deferral **evidenced** |
+| Exceptions propagate; txn rethrows | 02 §4.1; 03 §2.3, §3.6 | ✅ evidenced |
+| Codes 252–258 | free after 2.4's 240–251 | **new** |
 
 ---
 
@@ -425,48 +460,46 @@ function new_reference(): string {
 
 | Deferred item | Destination |
 |---|---|
-| Typed WP object wrappers (`Post`, `User`, `Term`, `WP_Query`) | **Phase 6** (no driving example; IDs are the v0.1 interface) |
+| Typed WP object wrappers | **Phase 6** (IDs are the v0.1 interface) |
 | JS/TS/React interop | Phase 8 (D-12) |
-| Whitelist generator + CI wiring | Phase 3 (build), Phase 9 (CLI) |
-| Typed bindings for Composer classes | post-v0.1 |
-| `mixed`/`array<string,mixed>` typing | not planned (would reintroduce `any`) |
-| Project-level *signature* overrides (vs symbol allowlisting) | post-v0.1 — allowlists add names only |
-| Audit-failure → build-failure policy | post-v0.1 (v0.1: record + warn, 05 §7) |
-| `callable` parameters in the whitelist | post-v0.1 — hooks/filters are constructs; callbacks go to `unsafe php` |
-| Nested `unsafe php` | never |
+| Registry generator + CI + `function_exists` checks | **Phase 3** |
+| PHP-body lexical scanning (braces in strings/heredocs) | **Phase 3.1 grammar** |
+| Datetime conversion helper names | Phase 3 (semantics fixed here) |
+| Typed Composer bindings | post-v0.1 |
+| `mixed` typing | not planned |
+| Library registration scanning beyond the fixed list | post-v0.1 (heuristic, E-WPX258) |
+| Audit-failure → build-failure policy | post-v0.1 (record + warn) |
+| `callable` whitelist params | post-v0.1 (hooks/filters are constructs) |
 
 ---
 
-## 8. Acceptance Status (honest) + Citation Verification
+## 8. Acceptance Status (honest) + Verification
 
 | Criterion | Status |
 |---|---|
-| Every claimed-typed boundary guarded or warned (§3.6, §3.2) | ✅ |
-| Whitelist format concrete enough to generate from (§3.5) | ✅ |
-| All 04 D-33 fields present (signature, adapter, status) | ✅ |
-| Composer rules consistent with 05 + Level 3 preserved (§3.8) | ✅ |
-| Object types resolved-or-deferred with destination (§3.4, §7) | ✅ |
-| Walkthroughs compile by hand (§4, generated PHP) | ✅ — and **one real defect found**: unqualified `new LegacyCalculator()` cannot work in namespaced output (fixed in 02/03) |
-| Error codes have real failure modes (§3.12) | ✅ |
-| Doc edits listed (Appendix A) | ✅ |
+| Every doc entry cited is checked against WP/PHP or explicitly narrowed (§3.7, §8 table) | ✅ |
+| Guard failures cannot crash production (§3.6) | ✅ |
+| Refined-type rule stated (§3.9) | ✅ |
+| strict types decided (§3.10) | ✅ |
+| `unsafe php` control-flow edges defined (§3.2) | ✅ |
+| Rewriting limits stated (§3.3) | ✅ |
+| Allowlists typed (§3.5) | ✅ |
+| Library rule honest (§3.11) | ✅ |
+| Codes single-meaning (§3.12) | ✅ |
+| Section-based citations only (§6, this section) | ✅ |
 | **Reviewed and approved by owner** | ❌ not yet |
 | Milestone 2.5 marked complete | ❌ not until approval |
 
-**Citations checked against governing docs this round:**
+**Entries cited in this document — checked against WordPress/PHP this round:**
 
-| Claim | Where checked | Result |
+| Entry | Checked signature (source) | Result |
 |---|---|---|
-| Level 3 = native interop; always available | 01 §8 table (line 196) | ✅ |
-| C3 floor wording | 01 §3 (line 91) | ✅ |
-| S-3 = warnings at interop, never false guarantees | 01 §6 (line 161) | ✅ |
-| `unsafe php` = verbatim + one-way binding + return rule | 02 §4.1 rules table | ✅ |
-| Scenario 9's class reference (the defect) | 02 Scenario 9, 3 styles | ✅ (all 3 fixed) |
-| Whitelist maintainer + `E-WPX211` + project allowlist | 02 §4.5 | ✅ |
-| Symbol tiers (WP / PHP / everything-else) | 03 §3.7 table | ✅ |
-| §4.7 interop example (`get_option`, `strlen`, `unsafe php`) | 03 §4.7 | ✅ |
-| "Object types removed" → deferred | 03 §4.3 (line 624) | ✅ |
-| D-33 + adapter examples | 04 D-33, §3.5 | ✅ |
-| Composer vendoring/rewriting + root-only allowlists | 05 D-38, §3.4–3.5, D-45 | ✅ |
+| `get_option` | `( string $option, mixed $default_value = false ): mixed` — developer.wordpress.org/reference/functions/get_option/ | ⚠️ **not string** — narrowed to `string?`, `narrowed_from = "mixed"`, guarded to `null` |
+| `get_post_type` | `( int\|WP_Post\|null $post = null ): string\|false` — …/get_post_type/ | ✅ `string?` via `false_to_null`; `int` overload only |
+| `wp_create_user` | `( string $username, string $password, string $email = '' ): int\|WP_Error` — …/wp_create_user/ | ✅ `Result<int>` |
+| `wp_delete_term` | `( int $term, string $taxonomy, array\|string $args = array() ): bool\|int\|WP_Error`, `0` = default term — …/wp_delete_term/ | ❌ **withdrawn** — untypable; docs example removed |
+| `strlen` | PHP: `( string $string ): int` | ✅ total |
+| `current_user_can` | `( string $capability, mixed ...$args ): bool` | ✅ one-arg overload only |
 
 ---
 
@@ -474,19 +507,14 @@ function new_reference(): string {
 
 | Doc | Change | Reason |
 |---|---|---|
-| 02 v0.4 → **v0.5** | version + append-only changelog note | bookkeeping |
-| 02 §4.1 "Parsing" row | names the one rewrite exception (installed-Composer prefixes) + absolute-class rule | consistency with §3.3 |
-| 02 §4.1 "Diagnostics" row | adds E-WPX253 | new code |
-| 02 Scenario 9 (3 styles) | `new LegacyCalculator()` → `new \LegacyCalculator()` | **real defect**: namespaced output does not fall back to global for classes |
-| 02 §4.5 | `wp-core-symbols.txt` → `.toml`; `[allowlist]` → `[allowlists]` (root-only) | rename + 05 D-45 |
-| 03 v0.3.1 → **v0.3.2** | version + note | bookkeeping |
-| 03 §2.12 / §3.7 | whitelist files `.txt` → `.toml` (format: 2.5 §3.5) | rename |
-| 03 §4.7 / capstone | `new LegacyCalculator()` → `new \LegacyCalculator()` | same defect |
-| 03 §8 | interop row closed (typing + format resolved); object wrappers → **Phase 6** | milestone completion |
-| 04 v0.2 | stale 03 line citations corrected (601→**608**, 284→**287**, 416/418→**418/423** after v0.3.2's shift); governing-doc versions updated | honesty |
+| 02 → **v0.6** | Scenario 9's three `get_option(...)` returns now `?? ""`; §4.1 adds strict-types + E-WPX256/E-WPX257 rows | truthful type (`string?`); new codes |
+| 03 → **v0.3.3** | §4.7 `get_option(...) ?? ""`; post-approval note | same |
+| 04 → **v0.3** | §3.5 adapter names → `false_to_null` / `wp_error_to_result`; guard policy (non-fatal); generated registry; `datetime` parsing/boundary reconciliation; line-number citations → section IDs | ASCII format (D-54); timezone truth (D-57); fragile citations |
+| 05 → **v0.3** | `[allowlists]` description → generated unverified signatures (not names-only) + real core example symbols; library bullet → construct-level + E-WPX258 scan | D-53/D-60 truthfulness |
+| 06 | this rewrite | review fixes |
 
 ---
 
-*Next: Phase 2 is **complete** on approval of 2.5 → **Phase 3 — Language Specification** (grammar, compilation rules, whitelist generator, build spec).*
+*Next: Phase 2 completes on approval → Phase 3 — Language Specification (grammar incl. PHP-body lexing, compilation rules, registry generator, build spec).*
 
 *See also: [01](01-language-philosophy.md) · [02](02-syntax-exploration.md) · [03](03-syntax-design.md) · [04](04-type-system.md) · [05](05-packages-modules.md) · [../../PROGRESS.md](../../PROGRESS.md)*

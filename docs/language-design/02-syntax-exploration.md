@@ -1,11 +1,13 @@
 # WPX Language Design — 2.2 Syntax Exploration
 
-**Version:** 0.5
+**Version:** 0.6
 **Phase:** 2 — Language Research & Design (exploration artifact supporting milestone 2.2)
 **Status:** ✅ **Base style selected: Style C (Natural)** — owner decision D-2 · **D-1 approved (01 v0.3)** — milestone 2.2 unblocked
 **Gating note:** Resolved — `01-language-philosophy.md` v0.3 approved; 2.2 (Syntax Design) may begin on the Style C base.
 
-> **What changed in v0.5 (append-only corrections from later milestones — no new evidence):** import spelling normalized in §4.9 (2.4); §4.1's "verbatim" rule now names its one narrow exception — installed-Composer class prefixes are rewritten (2.5 D-55) — and requires **absolute class names** inside `unsafe php` (E-WPX255), with Scenario 9's `LegacyCalculator` fixed to `\LegacyCalculator`; whitelist files renamed `.txt` → `.toml` (format was always deferred to 2.5); `[allowlist]` → `[allowlists]` (root-only, 2.4 D-45); §4.1's diagnostics row adds E-WPX253.
+> **What changed in v0.6 (append-only corrections from 2.5 review — no new evidence):** Scenario 9's three `get_option("blogdescription")` returns now use `?? ""` (core returns `mixed`; the verified entry is `string?`); §4.1's diagnostics row adds **E-WPX256** (return in `transaction`/`template`) and **E-WPX257** (output position), plus a **strict-types** row (`declare(strict_types=1)` is inherited by `unsafe php`).
+
+> **What changed in v0.5 (append-only corrections from later milestones — no new evidence):** import spelling normalized in §4.9 (2.4); §4.1's "verbatim" rule now names its one narrow exception — installed-Composer class prefixes are rewritten (2.5 D-51) — and requires **absolute class names** inside `unsafe php` (E-WPX255), with Scenario 9's `LegacyCalculator` fixed to `\LegacyCalculator`; whitelist files renamed `.txt` → `.toml` (format was always deferred to 2.5); `[allowlist]` → `[allowlists]` (root-only, 2.4 D-45); §4.1's diagnostics row adds E-WPX253.
 
 > **What changed in v0.4:** Style C renamed **"Natural"** (terminology fix per 01 v0.3 — "hybrid" reserved for the declarative+imperative model) · criteria sources synced to 01 v0.3 §3 (constraints C1–C4 + ranked tradeoffs) · **§6.4 per-scenario scoring added** (each example scored per trait, closing the bias check) · status/gating updated for D-1 approval.
 >
@@ -665,13 +667,13 @@ fn fee_of(course_id: int): Result<decimal> {
 
 ### Scenario 9 — Explicit `unsafe` Block + Native PHP Interop (Level 3)
 
-> **Interop rule (all styles):** whitelisted WordPress APIs are callable directly (e.g. `get_option("blogdescription")` — the real core option). **Arbitrary** PHP — classes, globals, dynamic calls — requires a visible `unsafe php` block. The whitelist and its maintainer are defined in §4.5. The **contents** of `unsafe php` are defined in §4.1: **raw PHP, passed through verbatim, in every style.**
+> **Interop rule (all styles):** whitelisted WordPress APIs are callable directly (e.g. `get_option("blogdescription")` — the real core option, narrowed to `string?` because core returns `mixed`). **Arbitrary** PHP — classes, globals, dynamic calls — requires a visible `unsafe php` block. The whitelist and its maintainer are defined in §4.5. The **contents** of `unsafe php` are defined in §4.1: **raw PHP, passed through verbatim, in every style.**
 
 #### Style A
 
 ```php
 function blog_tagline(): string {
-    return get_option("blogdescription");     // whitelisted WP API — no unsafe needed
+    return get_option("blogdescription") ?? "";  // whitelisted WP API — string? (narrowed from mixed)
 }
 
 function legacy_bonus(decimal $amount): decimal {
@@ -687,7 +689,7 @@ function legacy_bonus(decimal $amount): decimal {
 
 ```rust
 fn blog_tagline(): string {
-    return get_option("blogdescription")      // whitelisted WP API
+    return get_option("blogdescription") ?? "" // whitelisted WP API — string? (narrowed)
 }
 
 fn legacy_bonus(amount: decimal): decimal {
@@ -703,7 +705,7 @@ fn legacy_bonus(amount: decimal): decimal {
 
 ```rust
 fn blog_tagline(): string {
-    return get_option("blogdescription")      // whitelisted WP API
+    return get_option("blogdescription") ?? "" // whitelisted WP API — string? (narrowed)
 }
 
 fn legacy_bonus(amount: decimal): decimal {
@@ -864,11 +866,12 @@ content {
 
 | Rule | Statement |
 |------|-----------|
-| **Parsing** | The block's contents are tokenized as PHP and emitted unchanged into the generated file. WPX does not parse, rewrite, or type-check the interior. **One narrow exception (2.5 D-55):** class references whose prefix matches an installed Composer package are rewritten to their vendored names; every other token stays byte-identical. Class names must be absolute (`\Foo\Bar`) because generated files are namespaced (E-WPX255, 2.5 §3.3). |
+| **Parsing** | The block's contents are tokenized as PHP and emitted unchanged into the generated file. WPX does not parse, rewrite, or type-check the interior. **One narrow exception (2.5 D-51):** class references whose prefix matches an installed Composer package are rewritten to their vendored names; every other token stays byte-identical. Class names must be absolute (`\Foo\Bar`) because generated files are namespaced (E-WPX255, 2.5 §3.3). |
 | **Variable binding** | WPX locals in scope are bound into the block as PHP variables named `$` + the WPX name (`min` → `$min`, `amount` → `$amount`). No other WPX value is implicitly visible. |
 | **Return** | A `return` inside the block returns from the enclosing WPX function. Returned values are dynamically typed; crossing the boundary emits an unchecked-boundary warning unless annotated. |
 | **Identical in every style** | A, B, and C all contain verbatim PHP (Scenarios 4 and 9). This is the core of the *never feel trapped* promise: Level 3 means **real PHP**, not a WPX imitation of PHP. |
-| **Diagnostics** | Every `unsafe php` block emits `WPX-WARNING: unverified native code (file:line)` in build output and a comment in generated code. A value returned into a declared WPX type adds **E-WPX253** (warning — unchecked crossing, 2.5 §3.2). |
+| **Diagnostics** | Every `unsafe php` block emits `WPX-WARNING: unverified native code (file:line)` in build output and a comment in generated code. A value returned into a declared WPX type adds **E-WPX253** (warning — unchecked crossing, 2.5 §3.2). A `return` inside a block in a `transaction`/`template` is **E-WPX256**, and a block in output position is **E-WPX257** (2.5 §3.2). |
+| **Strict types** | Generated files declare `declare(strict_types=1);`, and the block inherits it: calls inside the block are checked against the callee's parameter types (2.5 D-58). This is a documented difference from a typical plugin file. |
 
 ### 4.2 `decimal` compilation and the small-helper rule (NFR-01 / NFR-04)
 

@@ -19,9 +19,11 @@ WPX lets developers write less repetitive code, build more securely, and retain 
 - 📝 Requirements document drafted (v0.1)
 - 🔨 **Current: Phase 2 — Language Design**
   - 2.1 Philosophy **v0.3 approved** (D-1 ✓)
-  - 2.2 Exploration final (v0.4) — **Style C (Natural) selected** (D-2 ✓)
-- ⏳ **Current: 2.5 Native Interoperability drafted (v0.1)** — four surfaces, `unsafe php` contract, whitelist registry + adapters, Composer rules, E-WPX252–255; awaiting review
-- ⏳ Next: Review 03 → 2.3 Type System
+  - 2.2 Exploration final (v0.6) — **Style C (Natural) selected** (D-2 ✓)
+  - 2.3 Type System **v0.3 approved** (D-14…D-33)
+  - 2.4 Module & Package System **v0.3 approved** (D-34…D-48)
+- ⏳ **Current: 2.5 Native Interoperability revised (v0.2)** — generated registry, non-fatal guards, primitives-only + UTC datetime, strict types, `unsafe php` control-flow edges, token rewriting, typed allowlists, construct-level library scan, E-WPX252–258; awaiting review
+- ⏳ Next: approval of 2.5 → **Phase 3 — Language Specification**
 
 ## Key Principles
 

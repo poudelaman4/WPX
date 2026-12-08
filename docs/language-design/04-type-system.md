@@ -1,9 +1,11 @@
 # WPX Language Design — 2.3 Type System
 
-**Version:** 0.2 (Approved)
+**Version:** 0.3 (Approved)
 **Phase:** 2 — Language Research & Design
 **Status:** ✅ Approved — governing for records/Query/visibility consumed by 2.4+
-**Base:** Style C (**Natural**) · **Governing docs:** `01-language-philosophy.md` v0.3 (approved) · `02-syntax-exploration.md` v0.5 (evidence) · `03-syntax-design.md` v0.3.2 (approved — locks `find`/`Result`/decimal-operator/`==` decisions this document must stay consistent with)
+**Base:** Style C (**Natural**) · **Governing docs:** `01-language-philosophy.md` v0.3 (approved) · `02-syntax-exploration.md` v0.6 (evidence) · `03-syntax-design.md` v0.3.3 (approved — locks `find`/`Result`/decimal-operator/`==` decisions this document must stay consistent with)
+
+> **Post-approval edits (v0.3, 2.5 review):** adapter names are **ASCII** (`false_to_null`, `wp_error_to_result` — D-54); the `verified` status now requires a **recorded audit** and entries are **generated** from stubs/reflection (§3.5); guards are **nullable-only and non-fatal** (mismatch → `null`); `datetime` parsing accepts **ISO-8601 or WP's `Y-m-d H:i:s`**, with a UTC `Y-m-d H:i:s` boundary form (§3.5, §3.10 — 2.5 D-57); line-number citations replaced by section IDs.
 
 > **What changed in v0.2 (review items 1–N):**
 > 1. **Fallible conversions now return `T?`** — `int(string): int?`, `decimal(string): decimal?`, `datetime(string): datetime?`, `email(string): email?`; **literal arguments are parsed at compile time** (so 03's `decimal("0")` stays infallible). Division by zero split into two codes with a stated policy: **E-WPX232** (constant operands, compile) and **E-WPX236** (runtime, checked — boundary behavior defined). Two failure categories stated: **domain failures → `Result`** (D-8), **program errors → checked runtime failure** (documented, never a silent wrong value) (§3.5, §3.10).
@@ -11,8 +13,8 @@
 > 3. **Decimal conflicts resolved.** Every decimal **value carries its scale**; the 03 §3.6d operator rules apply to carried scales; where types are annotated the result scale is compile-time known (03's claim), where a bare `decimal` flows the *rule* is still fixed — only the number travels with the value. **Mixed `int`/`decimal` widening applies to every decimal operator** (`- * / < > ==`, incl. `balance == 0`), not just `+`. D-15 vs D-17 reconciled: widening is the **one subsumption** allowed at annotations, arguments, and returns — `let x: decimal = 1` works. Assignment to `decimal(p,s)` rounds half-up (03 §3.6d restated) (§3.5).
 > 4. **Equality respects the subtype and nullability** — `email == string` compares as strings; `T? == T` is allowed (null ≠ any `T`); `decimal == int` via widening. Cross-type otherwise = **E-WPX235** (own code) (§3.4).
 > 5. **`match` fixed** — **constructor patterns `success(x)` / `failure(x)` are explicit** (the only destructuring in v0.1); subjects are the *pattern-bearing* types (int, string, bool, Result) — not "types with `==`" (Result isn't in the equality table and doesn't need to be) (§3.9).
-> 6. **03-comparison claims corrected.** The hook trace mirrors **03 v0.3 as written** (verified: the `match` + `error_log` example is at 03 line 601 — the reviewer saw v0.2). But **`Student.refresh` has no signature anywhere in 03** — flagged as a real gap for 03's next revision (`refresh(id): Result<void>`), not silently assumed. The "03 needs no edits" claim is replaced by this honest version (§4.4, §8).
-> 7. **Whitelist signatures carry adapters + verification status** — each entry declares how PHP failure values map (`get_post_type(int): string?` with `false → null`), and `status: verified | unverified`; unverified entries emit the existing **E-WPX211** warning, so no signature is silently claimed as proven (S-3) (§3.5).
+> 6. **03-comparison claims corrected.** The hook trace mirrors **03 v0.3 as written** (verified: the `match` + `error_log` example is in 03 §4.4 — the reviewer saw v0.2). But **`Student.refresh` has no signature anywhere in 03** — flagged as a real gap for 03's next revision (`refresh(id): Result<void>`), not silently assumed. The "03 needs no edits" claim is replaced by this honest version (§4.4, §8).
+> 7. **Whitelist signatures carry adapters + verification status** — each entry declares how PHP failure values map (`get_post_type(int): string?` with adapter `false_to_null`), and `status: verified | unverified`; unverified entries emit the existing **E-WPX211** warning, so no signature is silently claimed as proven (S-3) (§3.5).
 > 8. **`list`/`map` are value types** — matching PHP arrays (copy-on-write, cheap); `push`/`[]=` mutate the binding's own value. Structural `==` compiles to a small per-plugin vendored helper — the cost is **admitted** and the **C2 claim fixed** (three documented helpers, not "zero cost everywhere") (§3.1, §3.4, §5).
 > 9. **Visibility = plugin-private** (evidence: 02 §4.9 "declarations join the enclosing plugin namespace") — multi-file imports within a plugin work unchanged; `pub` exports a type; **in v0.1 `pub` exports its fields too**; field-level visibility → 2.4 (§3.7).
 > 10. **Query chains typed soundly** — new `Query<T>` type: `where(p: Predicate<T>)` (predicate type defined), `select(...)` **changes the row type to a record of the selected fields** (reading an excluded `balance` is now a compile error — privacy enforced at the type level), evaluation positions stated, and endpoint return = **pagination envelope** when `paginate:` is declared (matches 03's generated PHP) (§3.13).
@@ -77,7 +79,7 @@
 | D-30 | `??` operator | **added — `a ?? b` coalescing (cheap, additive, relieves `string?` pain)** | §3.3 |
 | D-31 | Records | **fixed-key structural type; validate synthesizes one; `create` takes a record; heterogeneous literals** | §3.12 |
 | D-32 | Query typing | **`Query<T>` · `Predicate<T>` · `select` → record rows · envelope at endpoints** | §3.13 |
-| D-33 | Whitelist typing | **signature + adapter (`false → null`) + verified/unverified status** | §3.5 |
+| D-33 | Whitelist typing | **signature + adapter (`false_to_null`) + verified/unverified status** | §3.5 |
 
 ### 2.1 The expensive decisions here (project rule applied)
 
@@ -101,7 +103,7 @@
 | Temporal | `datetime` (immutable) | `datetime("2026-01-01")` · `auto: now` |
 | Refined text | `email` | from `validate`/`params`; `email(v)` intrinsic |
 | **Record** (fixed keys, per-field types) | `{ name: string, email: string }` | `{ name: "A", balance: 5 }` → record (heterogeneous ✓) · `{}` = context-typed |
-| Collections (**value semantics**) | `list<T>` · `map<K, V>` (dynamic keys) | `[1, 2, 3]` · `let m: map<string, decimal> = {}` (evidence: 02 Sc.8 line 623) |
+| Collections (**value semantics**) | `list<T>` · `map<K, V>` (dynamic keys) | `[1, 2, 3]` · `let m: map<string, decimal> = {}` (evidence: 02 Sc.8) |
 | Nullability | `T?` — **idempotent: `T??` is `T?`** | `null` |
 | Results | `Result<T>` (03 lock) | `success(v)` · `failure(code, msg)` |
 | Query descriptions | `Query<T>` · `Predicate<T>` (§3.13) | `Student.where(…)` |
@@ -182,25 +184,26 @@
 |---|---|---|
 | `int(v: string)` | `int?` | `null` when not an integer |
 | `decimal(v: string)` | `decimal?` | `null` when unparseable |
-| `datetime(v: string)` | `datetime?` | `null` when not ISO-8601 |
+| `datetime(v: string)` | `datetime?` | `null` unless ISO-8601 or WP `Y-m-d H:i:s` |
 | `email(v: string)` | `email?` | `null` when format invalid |
 | `decimal(v: int)` / `string(v)` | `decimal` / `string` | infallible |
 
 - **Literal arguments are parsed at compile time** — `decimal("0")` (03 §3.3), `int("42")` with a literal are checked at build (invalid literal = compile error); only *runtime* strings yield `T?`. This keeps 03's `amount_due()` valid without an edit.
 - **No `bool(x)` conversion exists** — truth is produced by comparisons and predicates, never converted from data (v0.1's dangling "see below" removed).
 
-**Whitelist signatures: adapters + status (D-33):**
+**Whitelist signatures: adapters + status (D-33, format finalized in 2.5):**
 
-Each whitelist entry = **symbol + signature + adapter + status**:
+Each whitelist entry = **symbol + signature + adapter + status** (generated from `wordpress-stubs`/reflection; `unverified` until a recorded audit — 2.5 D-53/D-55):
 
 ```
-get_post_type(int): string?    adapter: false → null    status: verified
-current_user_can(string): bool adapter: none (false is a value, not a failure)   status: verified
-some_new_fn(...): string?      adapter: false → null    status: unverified
+get_post_type(int): string?     adapter: false_to_null       status: verified
+current_user_can(string): bool  adapter: none (false is a value, not a failure)   status: verified
+some_new_fn(...): string?       adapter: false_to_null       status: unverified
 ```
 
-- **Adapters are mandatory and per-entry:** PHP's `false`-on-failure becomes `null` via a generated explicit check (documented, S-4) — so `get_post_type(x) == null` *is* the failed-lookup test and 03's guard (`!= "student"` → early return on `null`) behaves correctly (§4.9 trace).
-- **Status:** `verified` = checked against the WP/PHP reference by a recorded audit; `unverified` = best-effort claim. Unverified entries emit the existing **E-WPX211** warning — **a signature is never silently presented as proven** (S-3). Format details → 2.5.
+- **Adapters are mandatory and per-entry, ASCII-named:** `none` · `false_to_null` · `wp_error_to_result` (2.5 D-54). PHP's `false`-on-failure becomes `null` via a generated explicit check (documented, S-4) — so `get_post_type(x) == null` *is* the failed-lookup test and 03's guard (`!= "student"` → early return on `null`) behaves correctly (§4.9 trace).
+- **Guards never crash:** only entries declared nullable are guarded, and a type mismatch yields **`null`** (never a thrown `TypeError`) — 2.5 §3.6. Non-nullable entries are asserted total by their audit.
+- **Status:** `verified` = checked against the WP/PHP reference by a **recorded** audit; `unverified` = generated/best-effort. Unverified entries emit the existing **E-WPX211** warning — **a signature is never silently presented as proven** (S-3). Format details → 2.5 §3.5.
 
 ### 3.6 Generics, `Result<void>`, indexing, iteration, empty literals (D-22, D-23)
 
@@ -221,7 +224,7 @@ some_new_fn(...): string?      adapter: false → null    status: unverified
 
 **Visibility (D-24 — v0.2 revised):** the default is **plugin-private**, not file-private.
 
-- Evidence: 02 §4.9 — *"declarations join the enclosing plugin namespace"* (verified line 1073): every file of one plugin shares one namespace, so a file-private default would break the approved multi-file `import` pattern (03 §4.1) — v0.1's rule was wrong.
+- Evidence: 02 §4.9 — *"declarations join the enclosing plugin namespace"* (verified): every file of one plugin shares one namespace, so a file-private default would break the approved multi-file `import` pattern (03 §4.1) — v0.1's rule was wrong.
 - Members are visible to **all files of the same plugin** (via `import` or not). **`pub` exports a type outside the plugin** (matters for 2.4 packages). **In v0.1, `pub` on a type exports its fields too** — there is no field-level `pub` yet; field-level granularity → **2.4**, where cross-package use makes it matter.
 
 **Inheritance and interfaces — one standard (D-25):** **neither exists in v0.1.** v0.1 rejected inheritance for having no driving example in 01/02/03; interfaces (which I introduced in v0.1 with only an invented `Payable`) were held to a different standard — the reviewer is right, and the standard is now single: **no driving example → not designed.** Composition only; both `extends` and `implements` are revisited together post-v0.1, each requiring a real use case (01 §7). *(03 §3.3's "interfaces specified in 2.3" is answered by this documented deferral with destination — §7.)*
@@ -250,7 +253,7 @@ A type is a `model` or a `class` — never both. (Promoted from 03 §3.3's rule 
 |---|---|---|
 | `int(s)` | `int?` | literal arg → compile-parsed |
 | `decimal(s)` / `decimal(int)` | `decimal?` / `decimal` | `decimal("0")` (03 §3.3) = literal → infallible; scale = digits in the input |
-| `datetime(s)` | `datetime?` | ISO-8601; literal → compile-parsed |
+| `datetime(s)` | `datetime?` | ISO-8601 or WP `Y-m-d H:i:s` (UTC); literal → compile-parsed |
 | `email(s)` | `email?` | format check (was missing from v0.1's table) |
 | `string(v)` | `string` | infallible; decimal → string uses carried scale (03 D-10) |
 | *(no `bool(x)`)* | — | truth comes from comparisons/predicates only |
@@ -365,7 +368,7 @@ render(attributes) {
 
 ```rust
 hook save_post(post_id: int) {
-    if get_post_type(post_id) == "student" {          // get_post_type: (int) → string? (adapter false→null) §3.5
+    if get_post_type(post_id) == "student" {          // get_post_type: (int) → string? (adapter false_to_null) §3.5
         match Student.refresh(post_id) {              // ← assumed signature: refresh(id): Result<void>
             success(_) => {},
             failure(e) => { error_log(e.message) },   // error_log: php-core-symbols §3.7
@@ -374,7 +377,7 @@ hook save_post(post_id: int) {
 }
 ```
 
-> **Honest note (v0.2):** this body mirrors **03 as written** (verified — the `match` example is at 03 **line 608** after v0.3.1/2's shifts; it was 601 when this note was first written). **03 had no `Student.refresh` signature** — flagged as a gap and, per the 2.4 review, now **closed in 03 v0.3.1** (`refresh(): Result<void>` added to the §3.5 persistence table). The trace assumes exactly that signature.
+> **Honest note (v0.2):** this body mirrors **03 as written** (verified — the `match` example is in 03 §4.4). **03 had no `Student.refresh` signature** — flagged as a gap and, per the 2.4 review, now **closed in 03 v0.3.1** (`refresh(): Result<void>` added to the §3.5 persistence table). The trace assumes exactly that signature.
 ✅ (with the flagged gap)
 
 **4.5 GET endpoint (03 §4.3):**
@@ -403,11 +406,11 @@ fn amount_due(): decimal { … decimal("0") … } // literal → decimal (scale 
 ```
 ✅
 
-**4.7 `balance_report` (02 Sc.8 Style C — line 644):**
+**4.7 `balance_report` (02 Sc.8 Style C):**
 
 ```rust
 fn balance_report(ids: list<int>): Result<map<string, decimal>> {
-    let totals: map<string, decimal> = {}          // annotated empty literal ✓ D-16 (evidence line 623)
+    let totals: map<string, decimal> = {}          // annotated empty literal ✓ D-16 (evidence: 02 Sc.8)
     for id in ids {                                // for over list<int> ✓
         let student = Student.find(id)             // Student?
         if student == null { continue }            // narrowing; guard exits ✓ D-19
@@ -435,7 +438,7 @@ fn describe(student_id: int): string {
 ```rust
 filter the_title(title: string, post_id: int): string {   // return required on filter (03 §4.4)
     if get_post_type(post_id) != "student" {              // string? != string → allowed (T? × T) ✓ D-21
-        return title                                      // adapter false→null: failed lookup → null ≠ "student"
+        return title                                      // adapter false_to_null: failed lookup → null ≠ "student"
     }                                                     // → early return = safe direction ✓
     return title + " (Student)"                           // string + string ✓
 }
@@ -513,11 +516,11 @@ let label = match status {                         // subject string (pattern-be
 | Decision / rule | Evidence | New? |
 |---|---|---|
 | Annotated signatures; `Result`/`list`/`map` generics (D-15/22) | 02 Sc. 2/6/8/9/11 | ✅ evidenced |
-| `{}` empty literal needs annotation (D-16) | **02 Sc.8 line 623** (read directly) | ✅ evidenced |
-| Map indexing `m[k] = v` (D-16/§3.6) | 02 Sc.8 lines 627/649 | ✅ evidenced |
-| Plugin namespace → plugin-private (D-24) | **02 §4.9 line 1073** (read directly) | v0.1's file-private was **wrong** — corrected |
-| `find(): T?` + narrowing (D-19) | 03 §3.5 (lock, **line 287** at v0.3.2 — was 284) | narrowing rules new (flagged) |
-| Decimal equality, assignment rounding (D-21/§3.5) | 03 §3.6d (**lines 418/423** at v0.3.2 — were 416/418) | — (v0.1's "03 §3.3" citation was wrong → corrected) |
+| `{}` empty literal needs annotation (D-16) | **02 Sc.8** (read directly) | ✅ evidenced |
+| Map indexing `m[k] = v` (D-16/§3.6) | 02 Sc.8 | ✅ evidenced |
+| Plugin namespace → plugin-private (D-24) | **02 §4.9** (read directly) | v0.1's file-private was **wrong** — corrected |
+| `find(): T?` + narrowing (D-19) | 03 §3.5 (lock) | narrowing rules new (flagged) |
+| Decimal equality, assignment rounding (D-21/§3.5) | 03 §3.6d | — (v0.1's "03 §3.3" citation was wrong → corrected) |
 | No truthiness (D-20) | 01 §3 Predictable; **grep run by me across 01/02/03 — zero bare-identifier conditions** | rule new (flagged) |
 | Constructor patterns (D-28) | 03 §3.5 `describe`, 02 Sc.8 `fee_of` use them | v0.1 denied them — corrected |
 | Records for validate/create (D-31) | 03's `validate` blocks declare types; `create(validated())` needs it | **new** (flagged) |
@@ -570,12 +573,12 @@ let label = match status {                         // subject string (pattern-be
 | Check | Method | Result |
 |---|---|---|
 | "Zero bare-identifier conditions in 01/02/03" | **grep run by me** — pattern `(if\|while\|else if) <ident> {` and `if !<ident>` across all three files | ✅ **no matches** (claim holds; not self-graded) |
-| 03 lock: `find_or_fail → Result<T>` | 03 §3.5 table, **line 284 read directly** | ✅ |
-| 03 lock: decimal scale from static type + assignment rounding | 03 §3.6d, **lines 416/418 read directly** — also confirms v0.1's "03 §3.3" citation was wrong (§3.3 is Classes) → corrected throughout | ✅ |
-| 02 §4.9 "declarations join the enclosing plugin namespace" | **line 1073 read directly** — confirms the file-private conflict and the plugin-private fix | ✅ |
-| 02 Sc.8 annotated empty map literal | **line 623 read directly** | ✅ |
-| 03 hook example contains the `match`+`error_log` body | 03 **line 601 read directly** — trace mirrors 03 v0.3 as written (reviewer saw v0.2) | ✅ |
-| `Student.refresh` signature | grep across 03: **single occurrence (line 601), no definition** | ❌ **real gap in 03 — flagged for its next revision** |
+| 03 lock: `find_or_fail → Result<T>` | 03 §3.5 table, read directly | ✅ |
+| 03 lock: decimal scale from static type + assignment rounding | 03 §3.6d, read directly — also confirms v0.1's "03 §3.3" citation was wrong (§3.3 is Classes) → corrected throughout | ✅ |
+| 02 §4.9 "declarations join the enclosing plugin namespace" | §4.9 read directly — confirms the file-private conflict and the plugin-private fix | ✅ |
+| 02 Sc.8 annotated empty map literal | Sc.8 read directly | ✅ |
+| 03 hook example contains the `match`+`error_log` body | 03 §4.4 read directly — trace mirrors 03 v0.3 as written (reviewer saw v0.2) | ✅ |
+| `Student.refresh` signature | grep across 03: **single occurrence in §4.4, no definition** | ❌ **real gap in 03 — flagged for its next revision** |
 | Error-code collisions | 03 registry ends at E-WPX220; this doc uses 230–236 with distinct meanings | ✅ |
 
 ---

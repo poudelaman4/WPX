@@ -1,7 +1,7 @@
 # WPX — Progress Tracker
 
 **Last updated:** December 2026
-**Current phase:** Phase 1 — Foundation & Product Definition
+**Current phase:** Phase 2 — Language Research & Design (2.5 Native Interoperability, v0.2 in review)
 
 > Status legend: `⬜ Not started` · `🔨 In progress` · `✅ Complete` · `🧊 Blocked` · `⏭️ Deferred`
 
@@ -11,8 +11,8 @@
 
 | Phase | Name | Status | Completion |
 |-------|------|--------|------------|
-| 1 | Foundation & Product Definition | 🔨 In progress | 20% |
-| 2 | Language Research & Design | ⬜ Not started | 0% |
+| 1 | Foundation & Product Definition | 🔨 In progress | 1.1–1.2 done; 1.3/1.4 drafted in `BLUEPRINT.md` |
+| 2 | Language Research & Design | 🔨 In progress | 2.1–2.4 approved; 2.5 v0.2 in review |
 | 3 | Language Specification | ⬜ Not started | 0% |
 | 4 | Compiler Architecture & Infrastructure | ⬜ Not started | 0% |
 | 5 | Core Compiler Implementation | ⬜ Not started | 0% |
@@ -22,7 +22,7 @@
 | 9 | Developer Experience & Tooling | ⬜ Not started | 0% |
 | 10 | Validation, Release & Ecosystem | ⬜ Not started | 0% |
 
-**Overall progress: 4 / 50 minor milestones complete (8%)**
+**Overall progress: 4 / 50 minor milestones approved (2.1–2.4); 2.5 in review**
 
 ---
 
@@ -63,7 +63,7 @@
 | 2.2 | Syntax Design | ✅ **Approved (v0.3)** | Two review rounds resolved (18 items + 16 items): decision log D-3…D-13 with whole-example rationale · expensive/cheap split · `find(): T?`/`find_or_fail(): Result<T>`, persistence `Result`, unused = E-WPX213 · `Result`/`?`/transaction/**exit paths**/decimal-operator compilation · per-plugin helper namespaces · decimal scale/rounding/equality · `postType` + explicit `post_type:` pairing · lifecycle (dbDelta, `uninstall.php`, update note) · endpoint built-ins + return rule + sanitize→validate · honest consistency laws · capstone + reference examples coherent · error-code registry (201, 210–220) · citations verified vs 01/02 (3 corrected, 3 spot-checked) — **approved by owner ("ok next"); 03 is now the governing doc for 2.3** |
 | 2.3 | Type System | ✅ **Approved (v0.2)** | Two rounds: D-14…D-33 decided — static checking, no `float`, annotations + widening subsumption, `T?` narrowing + `??`, no truthiness, equality (email/string, `T?`/`T`, decimal/int; E-WPX235), coercion + failure categories (domain→`Result`, program→checked runtime; E-WPX232/236), fallible conversions → `T?`, generics (`T??` collapse, `Result<void>`, `failure` inference), constructor-pattern `match`, records replace `any` (validate synthesizes; `create` record-typed), `Query<T>`/`Predicate<T>`/select→record rows + envelope, whitelist adapters+status, value semantics + C2 correction, plugin-private visibility, no inheritance/interfaces (one standard), `??` (D-30), frozen core methods · 12 hand traces · verifications run directly · `Student.refresh` gap in 03 flagged — **approved by owner ("ok next now")** |
 | 2.4 | Module & Package System | ✅ **Approved (v0.2)** | Two rounds: **app vs library kinds** (libraries: no `plugin{}`/`header{}`; only types/functions/models `storage: table`; endpoint/hook/filter/postType/block/admin forbidden = **E-WPX250**; root app owns library table lifecycle, D-48) · **WPX deps pinned** `{path}`/`{git, tag}` (semver/registry deferred together) · **canonical imports only** (local `"path.wpx"` / package ID / `as` alias; named imports **never register** — E-WPX248 warn; unreachable file E-WPX249 warn) · **per-package namespaces** + **artifact-global collisions** = E-WPX251 · **Composer namespace rewriting** (Strauss-style) + `--no-scripts` + recorded audit · **two runtime gates** (activation + `plugins_loaded` skip/notice, WP 6.5 `Requires Plugins:`) · **E-WPX245 enforced** · root-only allowlists · constant-only module init (D-47) · registry 240–251 · **approved by owner ("ok next now")** |
-| 2.5 | Native Interoperability | 🔨 In progress | **`06-native-interop.md` v0.1 drafted** — D-49…D-60: **four surfaces** (typed whitelist · `unsafe php` · Composer-native · JS deferred) · **`unsafe php` contract** formalized (statement-only, one-way binding, no declarations, legal anywhere incl. output + warned) · **absolute `\FQCN` required** (E-WPX255) with two narrow rewrites (installed-Composer prefixes, `WPX\*` helpers) — **found real defect**: 02 Sc.9's `new LegacyCalculator()` cannot work in namespaced output (fixed in 02/03) · **WP object wrappers deferred to Phase 6** (IDs cross, objects confined to one block) · **whitelist registry**: TOML per-release, exact per-overload signatures (no `mixed`/`float`/`callable`/objects), call-site defaults, **adapters closed set** (`none`, `false→null`, `wp_error→Result`) + **`is_*` guards on every crossing** · `verified` needs recorded audit + CI `function_exists`; `unverified` → E-WPX211 · **Composer**: root-only, library `[native.requires]` must be met by root, rewritten, **no generated bindings** · value table (decimal→string, never float) · exceptions propagate; `transaction` rolls back then rethrows · capability matrix · codes **252–255** · walkthroughs show generated PHP; **awaiting review** |
+| 2.5 | Native Interoperability | 🔨 In progress | **`06-native-interop.md` v0.2 (review round 1)** — D-49…D-61: **three active surfaces** (+ JS deferred) · **registry is generated** from `wordpress-stubs`/reflection, everything starts `unverified`, `verified` needs a recorded audit; **hard rule: every doc entry checked against WP** · **flagship errors fixed**: `wp_delete_term` **withdrawn** (core: `(int, string, array\|string = []): bool\|int\|WP_Error`, `0` = default term) and `get_option` narrowed to **`string?`** (core: `mixed`; filters can change it) — 03's example now `?? ""` · **guards never fatal** (only nullable entries guarded, mismatch → `null`) · **primitives-only registry** (refined types parsed in WPX; datetime = UTC `Y-m-d H:i:s`, no implicit local conversion) · **`declare(strict_types=1)`** decided · `unsafe php` edges: `return` in `transaction`/`template` = **E-WPX256**, output = **E-WPX257**; body lexing → Phase 3.1 · **token-based** rewriting (strings/`::class` limits stated), `WPX\*` exempt from absolute-name rule · **allowlists request generated signatures** (untypable → E-WPX254 hint `unsafe`) · **library rule construct-level** + **E-WPX258** heuristic scan · ASCII adapters · one versioning scheme · codes 252–258 · section-ID citations; **awaiting review** |
 
 **Dependencies:** Phase 1 complete (blueprint approval still pending — 2.1 started in parallel).
 
@@ -220,8 +220,8 @@ These must be resolved before or during the listed phase.
 | D-02 | Compiler implementation language | Rust, TypeScript, or other | Phase 1 (1.4) | 💡 Recommended: Rust (BLUEPRINT §7) |
 | D-03 | First release target | PHP only, or PHP + TypeScript | Phase 1 (1.3) | ✅ **DECIDED: PHP only** for v0.1 (2.2 D-12, Dec 2026); TS/JS in Phase 8 |
 | D-04 | Min. WordPress & PHP versions | TBD | Phase 3 (3.6) | ⬜ Open |
-| D-05 | Type system & module architecture | TBD | Phase 2 (2.3–2.4) | ✅ **Type system approved** (2.3 v0.2, D-14…D-33); ✅ **module system approved** (2.4 v0.2, D-34…D-48) |
-| D-06 | Third-party libs & native boundaries | TBD | Phase 2 (2.5) | ⬜ Open |
+| D-05 | Type system & module architecture | TBD | Phase 2 (2.3–2.4) | ✅ **Type system approved** (2.3 v0.3 post-approval, D-14…D-33); ✅ **module system approved** (2.4 v0.3 post-approval, D-34…D-48) |
+| D-06 | Third-party libs & native boundaries | TBD | Phase 2 (2.5) | 🔨 **drafted** (`06-native-interop.md` v0.2, D-49…D-61) — awaiting approval |
 
 ---
 
@@ -252,4 +252,4 @@ These must be resolved before or during the listed phase.
 | Dec 2026 | **2.4 Module & Package System started** — `05-packages-modules.md` v0.1 drafted: D-34…D-46 (one artifact per project, wpx.toml, both import forms reconciled, visibility, three dependency kinds, flat resolution + lockfile, PHP namespaces + per-artifact helpers, deterministic build, E-WPX240–247); walkthroughs of 02 §4.9 + two-package example; awaiting review |
 | Dec 2026 | **2.4 → v0.2** — second review round fixed: **app/library kinds** (libraries: no plugin/header; only types/functions/models `storage: table`; endpoints/hooks/filters/postTypes/blocks/admin forbidden = E-WPX250; root app owns library table lifecycle, D-48) · **WPX deps pinned by `{path}` / `{git, tag}`** (semver/registry deferred together, D-40) · **canonical imports** — local `"path.wpx"` / package ID / `as` alias; named **never registers** (E-WPX248 warn), unreachable file **E-WPX249** warn; import order = registration order · **per-package namespaces** + **artifact-global collision E-WPX251** · **Composer namespace rewriting + `--no-scripts` + recorded audit**, `wpx.lock` records `composer.lock` hash · **runtime gates: activation + `plugins_loaded` skip/notice + WP 6.5 `Requires Plugins:`**, slug or `dir/file.php` · **E-WPX245 enforced now** · allowlists root-only, dependency `unsafe php` reported · constant-only module init (D-47) + Student/Enrollment guidance · `wp.toml`→`wpx.toml`, zip→artifact dir, one namespace rule, formal slug normalization, `Util::same` located · **02/03 doc edits listed (Appendix A)**; awaiting re-review |
 | Dec 2026 | **2.4 APPROVED (v0.2)** — owner signed off; `05-packages-modules.md` becomes governing for package layout/Composer consumed by 2.5 |
-| Dec 2026 | **2.5 Native Interoperability started** — `06-native-interop.md` v0.1: D-49…D-60 (four surfaces, formal `unsafe php` contract, absolute class names + two narrow rewrites, WP objects deferred to Phase 6, TOML whitelist registry per release, closed adapter set + `is_*` guards, provenance/CI, Composer root-only + library `[native.requires]`, value-crossing table, exception policy, capability matrix, E-WPX252–255); walkthroughs include generated PHP; **real defect found** (unqualified `LegacyCalculator` in namespaced output) and fixed in 02/03; 02→v0.5, 03→v0.3.2, 04 stale line refs corrected; awaiting review |
+| Dec 2026 | **2.5 → v0.2** — review round 1 fixed: **generated registry** (`wordpress-stubs`/reflection; all `unverified`; `verified` needs recorded audit; every doc entry re-checked) · **`wp_delete_term` withdrawn** (real core: 3 params, `0` = default term, `bool\|int\|WP_Error`) · **`get_option` → `string?`** (`mixed` + filters; 03 example `?? ""`) · **guards non-fatal** (nullable-only, mismatch → `null`) · **primitives-only** registry + datetime = UTC `Y-m-d H:i:s` (no implicit local conversion) · **`declare(strict_types=1)`** decided · `unsafe php` `return` in `transaction`/`template` = E-WPX256, output = E-WPX257, body lexing deferred to Phase 3.1 · **token-based** rewriting limits + `WPX\*` exemption · **typed allowlists** (generated signature; untypable → E-WPX254) · **library protection construct-level** + E-WPX258 heuristic · ASCII adapters · one versioning scheme · section-ID citations; docs 02→v0.6, 03→v0.3.3, 04→v0.3, 05→v0.3; awaiting review |

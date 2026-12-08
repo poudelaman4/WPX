@@ -1,9 +1,11 @@
 # WPX Language Design — 2.4 Module & Package System
 
-**Version:** 0.2 (Approved)
+**Version:** 0.3 (Approved)
 **Phase:** 2 — Language Research & Design
 **Status:** ✅ Approved — governing for package/module layout consumed by 2.5+
-**Base:** Style C (**Natural**) · **Governing docs:** `01-language-philosophy.md` v0.3 (approved) · `02-syntax-exploration.md` v0.5 (evidence; one import spelling corrected) · `03-syntax-design.md` v0.3.2 (approved; import example normalized, `refresh()` added, whitelist files renamed) · `04-type-system.md` v0.2 (approved — visibility D-24, records D-31)
+**Base:** Style C (**Natural**) · **Governing docs:** `01-language-philosophy.md` v0.3 (approved) · `02-syntax-exploration.md` v0.6 (evidence; one import spelling corrected) · `03-syntax-design.md` v0.3.3 (approved; import example normalized, `refresh()` added, whitelist files renamed, `get_option` narrowed) · `04-type-system.md` v0.3 (approved — visibility D-24, records D-31, ASCII adapters)
+
+> **Post-approval edits (v0.3, 2.5 review):** `[allowlists]` no longer claims to add bare symbol names — it **requests a generated (unverified) signature** for a real core symbol, and an untypable symbol is **E-WPX254** with a `unsafe php` hint (2.5 D-53). The library rule is stated as **construct-level only**: `unsafe php` can still register surface, so library blocks are scanned against a known-registration list (**E-WPX258**, heuristic warning) — it is not a sandbox (2.5 §3.11). Line-number citations replaced by section IDs.
 
 > **What changed in v0.2 (review items):**
 > 1. **App vs library package kinds (D-34, D-48)** — libraries have **no** `plugin {}`/`header {}` and may contain only types, functions, models (`storage: table` only); **endpoints, hooks, filters, postTypes, blocks, admin pages are forbidden in libraries (E-WPX250)** — a dependency can never register public surface. Library model tables are lifecycle-owned by the **root app** (activation dbDelta covers the whole build graph; uninstall drops per the root's flag).
@@ -87,10 +89,10 @@
 | Lifecycle | owns activation/uninstall for **every** model in its dependency graph (D-48) | none — root app's generated hooks cover its tables |
 | Imported by | nobody | apps, by package ID |
 
-- **Why libraries may not register WordPress surface:** a dependency that declares an endpoint or hook publishes behavior on the *consumer's* site without the consumer's source showing it — that is hidden magic by 01 §4's definition and a security surprise (S-1). Libraries provide code; the app wires it.
+- **Why libraries may not register WordPress surface:** a dependency that declares an endpoint or hook publishes behavior on the *consumer's* site without the consumer's source showing it — that is hidden magic by 01 §4's definition and a security surprise (S-1). Libraries provide code; the app wires it. **This is a construct-level rule only** — `unsafe php` inside a library can still call `register_rest_route`/`add_action`; see the scan honesty note below and 2.5 §3.11.
 - **Library models are `storage: table` only** — `storage: post_meta` requires a paired `postType` (03 §4.2), and `postType` is forbidden in libraries. The pairing rule and this rule agree by construction.
 - **Lifecycle ownership (D-48):** the app's generated activation hook runs `dbDelta` for **all** models reachable from the build graph (app + libraries); uninstall drops those tables only when the **root's** `drop_on_uninstall: true`; migration remains the 03 §4.2 deferral (Phase 6.4) applied build-wide.
-- **`unsafe php` in libraries is allowed** (Level 3 never trapped) but **every occurrence is reported in the build summary** — visible, auditable (D-45).
+- **`unsafe php` in libraries is allowed** (Level 3 never trapped) but **every occurrence is reported in the build summary** (D-45). Because the construct-level rule (E-WPX250) cannot see inside a block, the build also **scans library `unsafe php` for a fixed list of registration entry points** (`register_rest_route`, `add_action`, `add_filter`, `register_post_type`, `register_block_type`, `add_menu_page`, `wp_schedule_event`, …) and reports each as **E-WPX258** (warning) — a heuristic, **not a sandbox**; aliases/`call_user_func` evade it (2.5 §3.11).
 
 **Manifest (`wpx.toml`):**
 
@@ -112,16 +114,16 @@ entry   = "plugin.wpx"          # app: file containing the single plugin { }
 [requires.plugins]
 woocommerce = ">=8.0"           # runtime WP plugin (slug key; §3.6)
 
-[allowlists]                    # ROOT APP ONLY (D-45)
-wp  = ["acme_legacy_helper"]
-php = ["mb_str_split"]
+[allowlists]                    # ROOT APP ONLY (D-45) — requests a generated (unverified) signature
+wp  = ["wp_strip_all_tags"]     # real core fn — its stub signature is emitted as unverified
+php = ["mb_str_split"]          # real PHP fn — same
 
 [build]
 output = "dist"
 ```
 
 - **Authority (D-35):** `header { }` remains WordPress-facing metadata and must equal the manifest for **slug** and **version** (E-WPX244). Libraries have no header to compare — their manifest is the only metadata.
-- **Allowlists are root-only (D-45):** a dependency cannot silence `E-WPX211` for the consumer; its own symbol use is checked against the curated lists plus the root's allowlists. Dependency `unsafe php` is reported (§3.4).
+- **Allowlists are root-only (D-45):** a dependency cannot silence `E-WPX211` for the consumer; its own symbol use is checked against the curated lists plus the root's allowlists. An allowlist entry **requests the symbol's generated signature** (from `wordpress-stubs`/reflection), emitted as **`unverified`** — it is not a names-only permission and grants no untyped call (there is no `any`). If the symbol is absent from the stubs (plugin-defined) or no typable signature can be produced, the call is **E-WPX254** with the hint *"use `unsafe php`"* (2.5 §3.5). Dependency `unsafe php` is reported (§3.4).
 - Layout under the project root is free except `entry`; directories like `src/models/` are convention (02 §4.9), not requirement.
 
 ### 3.2 Imports and resolution (D-36, D-42)
@@ -229,7 +231,7 @@ dist/student-manager/
 | **E-WPX247** | required runtime plugin missing/incompatible | runtime (activation) |
 | **E-WPX248** | named import of a file that declares registrable constructs | **warning** |
 | **E-WPX249** | `.wpx` file unreachable from the entry graph | **warning** |
-| **E-WPX250** | library contains a forbidden construct (endpoint/hook/filter/postType/admin_page/block/plugin/header; `storage: post_meta`) | compile |
+| **E-WPX250** | library contains a forbidden construct (endpoint/hook/filter/postType/admin_page/block/plugin/header; `storage: post_meta`) — **construct-level only**; registrations inside `unsafe php` are flagged by E-WPX258 (2.5 §3.11) | compile |
 | **E-WPX251** | artifact-global name collision (table, postType, block, REST path, admin menu) | build |
 
 03's 201/210–220 and 04's 230–236 are unaffected; 237–239 remain free.
@@ -318,13 +320,13 @@ endpoint GET "/core-students" { permission: capability("edit_posts") … CoreStu
 | Rule | Evidence | New? |
 |---|---|---|
 | App/library split (D-34) | 03 D-5 single-container rule (only implies one app); no prior evidence of library packages | **new** (flagged) |
-| Both import forms → canonical only (D-36) | 03 §4.1 (lines 456/462), 02 §4.9 (lines 1047/1078) — **edited to canonical** (Appendix A) | normalization **new**, forms evidenced |
-| Named import binds symbols | 02 §4.9 line 1078 | ✅ evidenced |
+| Both import forms → canonical only (D-36) | 03 §4.1, 02 §4.9 — **edited to canonical** (Appendix A) | normalization **new**, forms evidenced |
+| Named import binds symbols | 02 §4.9 | ✅ evidenced |
 | Package-ID import + alias | none — replaces leaked internal paths | **new** (flagged) |
-| Per-package namespace | 02 §4.9 line 1073 ("plugin namespace") reinterpreted per package | clarification (flagged) |
+| Per-package namespace | 02 §4.9 ("plugin namespace") reinterpreted per package | clarification (flagged) |
 | `pub` boundary (D-37) | 04 D-24 (approved) | ✅ evidenced |
-| `wpx.toml`, allowlists | 03 §2.12 line 157 | schema **new** |
-| Helper names per artifact (D-41) | 03 §3.6a lines 330–335 | ✅ evidenced |
+| `wpx.toml`, allowlists | 03 §2.12 | schema **new** |
+| Helper names per artifact (D-41) | 03 §3.6a | ✅ evidenced |
 | Composer rewrite + `--no-scripts` + audit | WP plugin reality; 03 §3.6a reasoning | **new** (flagged) |
 | Runtime gates + WP 6.5 header (D-44) | WordPress 6.5 `Requires Plugins`; WP has no plugin package manager | **new** (flagged) |
 | Lockfile (D-39) | NFR-01/04 context; reproducibility | **new** (flagged) |
@@ -367,11 +369,11 @@ endpoint GET "/core-students" { permission: capability("edit_posts") … CoreStu
 
 | Claim | Check | Result |
 |---|---|---|
-| 03 §8: theme/mu-plugin deferral destination (Phase 6 — 6.1) | 03 **line 971** read *(was 968 before this round's v0.3.1 edits shifted +3)* | ✅ |
-| 03 §3.6a: helpers namespaced `<Slug>\WPX\…` per plugin | 03 **lines 330–335** read *(was 329–334)* | ✅ |
-| 02 §4.9: the extension-less import this doc normalized | 02 **line 1047** read (now the canonical `"../models/student.wpx"` after Appendix A) | ✅ |
-| 03 §4.1 both import forms | 03 **lines 456/462** (were 453/459) | ✅ |
-| 02 §4.9 one namespace per plugin | 02 **line 1073** (unchanged) | ✅ |
+| 03 §8: theme/mu-plugin deferral destination (Phase 6 — 6.1) | 03 §8 read | ✅ |
+| 03 §3.6a: helpers namespaced `<Slug>\WPX\…` per plugin | 03 §3.6a read | ✅ |
+| 02 §4.9: the extension-less import this doc normalized | 02 §4.9 read (now the canonical `"../models/student.wpx"` after Appendix A) | ✅ |
+| 03 §4.1 both import forms | 03 §4.1 | ✅ |
+| 02 §4.9 one namespace per plugin | 02 §4.9 | ✅ |
 
 ---
 
@@ -379,7 +381,7 @@ endpoint GET "/core-students" { permission: capability("edit_posts") … CoreStu
 
 | Doc | Change | Reason |
 |---|---|---|
-| 02 §4.9 line 1047 | `import { Student } from "models/student"` → `"../models/student.wpx"` | single canonical import spelling |
+| 02 §4.9 | `import { Student } from "models/student"` → `"../models/student.wpx"` | single canonical import spelling |
 | 03 §4.1 | `import models.student` → `import "models/student.wpx"` | same |
 | 03 §3.5 persistence table | added `instance.refresh(): Result<void>` | closes the gap flagged by 04 §4.4 |
 | 03 header/§9 | v0.3.1, approved status, post-approval note | bookkeeping |

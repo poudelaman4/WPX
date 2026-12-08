@@ -1,9 +1,9 @@
 # WPX Language Design — 2.2 Syntax Design
 
-**Version:** 0.3.2 (Approved)
+**Version:** 0.3.3 (Approved)
 **Phase:** 2 — Language Research & Design
 **Status:** ✅ Approved — governing document for Phase 2 downstream (approved Dec 2026; post-approval edits noted below)
-**Base:** Style C (**Natural**) · **Governing docs:** `01-language-philosophy.md` v0.3 (approved) · `02-syntax-exploration.md` v0.4 (evidence)
+**Base:** Style C (**Natural**) · **Governing docs:** `01-language-philosophy.md` v0.3 (approved) · `02-syntax-exploration.md` v0.6 (evidence)
 
 > **What changed in v0.3 (second review round — items 1–6 + bugs):**
 > 1. **`find`/`Result` fixed** — POST returns `Student.create(validated())` (no double `Result`); `find(id)?` on `T?` is a compile error **E-WPX220** with a "use `find_or_fail`" hint; named arguments removed — `Enrollment.create({ … })` uses an ordinary map literal (02 Scenario 6 uses an array literal; the named-arg form had diverged from the evidence) (§3.5, §7).
@@ -18,6 +18,8 @@
 > **Post-approval edits (v0.3.1):** §4.1's import example normalized to the single canonical form `import "models/student.wpx"` (per 2.4's import decision — dotted form withdrawn); `refresh(id): Result<void>` added to the §3.5 persistence table (closes the gap flagged in 04 §4.4).
 >
 > **Post-approval edits (v0.3.2, 2.5):** `wp-core-symbols.txt`/`php-core-symbols.txt` → **`.toml`** (the content format was deferred to 2.5, so the `.txt` name was never a decision); §4.7's `new LegacyCalculator()` → **`new \LegacyCalculator()`** (generated files are namespaced — an unqualified class name does not fall back to global; E-WPX255 warns); §8's interop row updated — boundary typing + whitelist format **resolved in 2.5**, typed WP object wrappers remain deferred to **Phase 6**.
+>
+> **Post-approval edits (v0.3.3, 2.5 review):** §4.7's `get_option("blogdescription")` now returns `?? ""` — core's return is `mixed` (filters can change it), so the verified whitelist entry is narrowed to **`string?`** and 03's `: string` function stays truthful without relying on the option existing (§4.7).
 
 ---
 
@@ -683,7 +685,7 @@ block "student-manager/student-card" {          // v0.2: namespace/name, namespa
 
 ```rust
 fn blog_tagline(): string {
-    return get_option("blogdescription")        // whitelisted WP symbol (D-13.2) — no unsafe
+    return get_option("blogdescription") ?? ""  // whitelisted symbol — string? (core: mixed; 2.5 §3.5)
 }
 
 fn char_count(text: string): int {
