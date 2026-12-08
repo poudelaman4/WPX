@@ -1,7 +1,7 @@
 # WPX — Progress Tracker
 
 **Last updated:** December 2026
-**Current phase:** Phase 3 — Language Specification (3.1 Formal Grammar)
+**Current phase:** Phase 3 — Language Specification (3.2 Language Semantics in review)
 
 > Status legend: `⬜ Not started` · `🔨 In progress` · `✅ Complete` · `🧊 Blocked` · `⏭️ Deferred`
 
@@ -22,7 +22,7 @@
 | 9 | Developer Experience & Tooling | ⬜ Not started | 0% |
 | 10 | Validation, Release & Ecosystem | ⬜ Not started | 0% |
 
-**Overall progress: 5 / 50 minor milestones approved (2.1–2.5); Phase 3.1 in progress**
+**Overall progress: 6 / 50 minor milestones approved (2.1–2.5, 3.1); 3.2 in review**
 
 ---
 
@@ -77,7 +77,7 @@
 | ID | Milestone | Status | Notes |
 |----|-----------|--------|-------|
 | 3.1 | Formal Grammar | ✅ **Approved (v0.2)** | `01-formal-grammar.md` — D-62…D-75; tokens/newline rule; `unsafe php` PHP-state lexer; full EBNF; precedence; E-WPX100–119 (113 retired → 117/118/119); keyword/record/attribute names; path placeholders; `hook init`; template v0.1 limits. v0.1 rejected; v0.2 resolved all review items and was approved |
-| 3.2 | Language Semantics | 🔨 In progress | `02-semantics.md` v0.1 drafted — execution model, declarations vs. runtime, evaluation order, construct meanings, path parameters, lifecycle |
+| 3.2 | Language Semantics | 🔨 In review | `02-semantics.md` v0.1 — D-76…D-89: strict left-to-right evaluation + short-circuit/`??`; lexical scopes/shadowing (E-WPX221); path params bind immutable `string` (`int(id)` explicit, E-WPX223); `params` typed binding (E-WPX222); endpoint pipeline auth→permission→csrf→params→sanitize→validate→body; lazy `Query<T>`/persistence + model structural rules (E-WPX227/238); canonical space-joined `validate` (E-WPX239); transaction commit-only-on-normal-completion; new codes E-WPX221–229, 237–239. Awaiting owner review |
 | 3.3 | Type Rules | ⬜ Not started | |
 | 3.4 | Security Semantics | ⬜ Not started | |
 | 3.5 | Compilation Rules | ⬜ Not started | |
@@ -255,3 +255,5 @@ These must be resolved before or during the listed phase.
 | Dec 2026 | **2.5 → v0.2** — review round 1 fixed: **generated registry** (`wordpress-stubs`/reflection; all `unverified`; `verified` needs recorded audit; every doc entry re-checked) · **`wp_delete_term` withdrawn** (real core: 3 params, `0` = default term, `bool\|int\|WP_Error`) · **`get_option` → `string?`** (`mixed` + filters; 03 example `?? ""`) · **guards non-fatal** (nullable-only, mismatch → `null`) · **primitives-only** registry + datetime = UTC `Y-m-d H:i:s` (no implicit local conversion) · **`declare(strict_types=1)`** decided · `unsafe php` `return` in `transaction`/`template` = E-WPX256, output = E-WPX257, body lexing deferred to Phase 3.1 · **token-based** rewriting limits + `WPX\*` exemption · **typed allowlists** (generated signature; untypable → E-WPX254) · **library protection construct-level** + E-WPX258 heuristic · ASCII adapters · one versioning scheme · section-ID citations; docs 02→v0.6, 03→v0.3.3, 04→v0.3, 05→v0.3; awaiting review |
 | Dec 2026 | **2.5 APPROVED (v0.2)** — owner signed off ("ok done"); `06-native-interop.md` becomes governing for native boundaries; **Phase 2 complete** |
 | Dec 2026 | **Phase 3 started — 3.1 Formal Grammar** — `docs/language-spec/01-formal-grammar.md` v0.1 + spec index. **D-62** NEWLINE token + deterministic continuation suppression (no semicolons, one statement/line); **D-63** `//` comments only; **D-64** no string interpolation in v0.1 (resolves 03/04 deferral); **D-65** `unsafe php` captured as one RAW token by a PHP-state lexer (strings/comments/heredoc/nowdoc/`#[`; tags forbidden); **D-66** LL(2) brace disambiguation (record vs block, `{}` by position); **D-67** syntax codes **E-WPX100–119** (120–199 reserved); **D-68** ASCII identifiers, hard vs contextual keywords; **D-69** signed integers only, no float literals; **D-70** fixed template grammar (`table of`/`columns`/elements/`raw`/`link`); **D-71** metadata `,`-or-newline separators. Full EBNF for all 03 §3–§4 + 05 §3.2 constructs, precedence table, 11 valid + 22 invalid examples, `unsafe php` adversarial trace, traceability, Appendix A (05 compact sketches flagged; validation spelling → 3.2). Awaiting review |
+| Dec 2026 | **3.1 Formal Grammar v0.2 APPROVED** — owner signed off ("ok next"); `01-formal-grammar.md` is the normative syntax; D-62…D-75 locked (E-WPX100–119) |
+| Dec 2026 | **3.2 Language Semantics v0.1 drafted** (`docs/language-spec/02-semantics.md`) — D-76…D-89: execution model, declarations vs runtime, evaluation order, scopes, construct/`Result`/`transaction` meanings, models/queries, endpoint pipeline + path params (immutable `string`, explicit `int(id)`) + `params` binding, hooks/filters, templates, `unsafe php`, canonical space-joined `validate`; new codes E-WPX221–229, 237–239. Awaiting review |
