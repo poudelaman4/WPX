@@ -1,9 +1,9 @@
 # WPX Language Design — 2.4 Module & Package System
 
-**Version:** 0.2 (Draft for Review)
+**Version:** 0.2 (Approved)
 **Phase:** 2 — Language Research & Design
-**Status:** 🔨 Draft — awaiting review
-**Base:** Style C (**Natural**) · **Governing docs:** `01-language-philosophy.md` v0.3 (approved) · `02-syntax-exploration.md` v0.4 (evidence; one import spelling corrected) · `03-syntax-design.md` v0.3.1 (approved; import example normalized, `refresh()` added) · `04-type-system.md` v0.2 (approved — visibility D-24, records D-31)
+**Status:** ✅ Approved — governing for package/module layout consumed by 2.5+
+**Base:** Style C (**Natural**) · **Governing docs:** `01-language-philosophy.md` v0.3 (approved) · `02-syntax-exploration.md` v0.5 (evidence; one import spelling corrected) · `03-syntax-design.md` v0.3.2 (approved; import example normalized, `refresh()` added, whitelist files renamed) · `04-type-system.md` v0.2 (approved — visibility D-24, records D-31)
 
 > **What changed in v0.2 (review items):**
 > 1. **App vs library package kinds (D-34, D-48)** — libraries have **no** `plugin {}`/`header {}` and may contain only types, functions, models (`storage: table` only); **endpoints, hooks, filters, postTypes, blocks, admin pages are forbidden in libraries (E-WPX250)** — a dependency can never register public surface. Library model tables are lifecycle-owned by the **root app** (activation dbDelta covers the whole build graph; uninstall drops per the root's flag).
@@ -360,8 +360,8 @@ endpoint GET "/core-students" { permission: capability("edit_posts") … CoreStu
 | Every failure mode coded (240–251) | ✅ |
 | Walkthroughs pass (§4: multi-file, library+app, failure matrix) | ✅ |
 | Deferrals honest; doc edits listed (Appendix A) | ✅ |
-| **Reviewed and approved by owner** | ❌ not yet |
-| Milestone 2.4 marked complete | ❌ not until approval |
+| **Reviewed and approved by owner** | ✅ approved (Dec 2026) |
+| Milestone 2.4 marked complete | ✅ |
 
 **Citations checked for this round (reviewer request):**
 

@@ -3,7 +3,7 @@
 **Version:** 0.2 (Approved)
 **Phase:** 2 — Language Research & Design
 **Status:** ✅ Approved — governing for records/Query/visibility consumed by 2.4+
-**Base:** Style C (**Natural**) · **Governing docs:** `01-language-philosophy.md` v0.3 (approved) · `02-syntax-exploration.md` v0.4 (evidence) · `03-syntax-design.md` v0.3 (approved — locks `find`/`Result`/decimal-operator/`==` decisions this document must stay consistent with)
+**Base:** Style C (**Natural**) · **Governing docs:** `01-language-philosophy.md` v0.3 (approved) · `02-syntax-exploration.md` v0.5 (evidence) · `03-syntax-design.md` v0.3.2 (approved — locks `find`/`Result`/decimal-operator/`==` decisions this document must stay consistent with)
 
 > **What changed in v0.2 (review items 1–N):**
 > 1. **Fallible conversions now return `T?`** — `int(string): int?`, `decimal(string): decimal?`, `datetime(string): datetime?`, `email(string): email?`; **literal arguments are parsed at compile time** (so 03's `decimal("0")` stays infallible). Division by zero split into two codes with a stated policy: **E-WPX232** (constant operands, compile) and **E-WPX236** (runtime, checked — boundary behavior defined). Two failure categories stated: **domain failures → `Result`** (D-8), **program errors → checked runtime failure** (documented, never a silent wrong value) (§3.5, §3.10).
@@ -374,7 +374,7 @@ hook save_post(post_id: int) {
 }
 ```
 
-> **Honest note (v0.2):** this body mirrors **03 v0.3 as written** (verified — the `match` example is at 03 line 601; the reviewer's v0.2 did not have it). **03 v0.3 had no `Student.refresh` signature** — flagged as a gap and, per the 2.4 review, now **closed in 03 v0.3.1** (`refresh(): Result<void>` added to the §3.5 persistence table). The trace assumes exactly that signature.
+> **Honest note (v0.2):** this body mirrors **03 as written** (verified — the `match` example is at 03 **line 608** after v0.3.1/2's shifts; it was 601 when this note was first written). **03 had no `Student.refresh` signature** — flagged as a gap and, per the 2.4 review, now **closed in 03 v0.3.1** (`refresh(): Result<void>` added to the §3.5 persistence table). The trace assumes exactly that signature.
 ✅ (with the flagged gap)
 
 **4.5 GET endpoint (03 §4.3):**
@@ -516,8 +516,8 @@ let label = match status {                         // subject string (pattern-be
 | `{}` empty literal needs annotation (D-16) | **02 Sc.8 line 623** (read directly) | ✅ evidenced |
 | Map indexing `m[k] = v` (D-16/§3.6) | 02 Sc.8 lines 627/649 | ✅ evidenced |
 | Plugin namespace → plugin-private (D-24) | **02 §4.9 line 1073** (read directly) | v0.1's file-private was **wrong** — corrected |
-| `find(): T?` + narrowing (D-19) | 03 §3.5 (lock, line 284 verified) | narrowing rules new (flagged) |
-| Decimal equality, assignment rounding (D-21/§3.5) | 03 §3.6d (lines 416/418 verified) | — (v0.1's "03 §3.3" citation was wrong → corrected) |
+| `find(): T?` + narrowing (D-19) | 03 §3.5 (lock, **line 287** at v0.3.2 — was 284) | narrowing rules new (flagged) |
+| Decimal equality, assignment rounding (D-21/§3.5) | 03 §3.6d (**lines 418/423** at v0.3.2 — were 416/418) | — (v0.1's "03 §3.3" citation was wrong → corrected) |
 | No truthiness (D-20) | 01 §3 Predictable; **grep run by me across 01/02/03 — zero bare-identifier conditions** | rule new (flagged) |
 | Constructor patterns (D-28) | 03 §3.5 `describe`, 02 Sc.8 `fee_of` use them | v0.1 denied them — corrected |
 | Records for validate/create (D-31) | 03's `validate` blocks declare types; `create(validated())` needs it | **new** (flagged) |

@@ -1,6 +1,6 @@
 # WPX Language Design — 2.2 Syntax Design
 
-**Version:** 0.3.1 (Approved)
+**Version:** 0.3.2 (Approved)
 **Phase:** 2 — Language Research & Design
 **Status:** ✅ Approved — governing document for Phase 2 downstream (approved Dec 2026; post-approval edits noted below)
 **Base:** Style C (**Natural**) · **Governing docs:** `01-language-philosophy.md` v0.3 (approved) · `02-syntax-exploration.md` v0.4 (evidence)
@@ -16,6 +16,8 @@
 > 8. **Three citations spot-checked** per owner request: 01 §8 levels · 02 §4.6 namespace · 02 Scenario 6 lock/transaction — **all verified ✅**; 02's own Scenario 6 PHP sketch shares the try/COMMIT flaw — noted for the next 02 revision (§9).
 >
 > **Post-approval edits (v0.3.1):** §4.1's import example normalized to the single canonical form `import "models/student.wpx"` (per 2.4's import decision — dotted form withdrawn); `refresh(id): Result<void>` added to the §3.5 persistence table (closes the gap flagged in 04 §4.4).
+>
+> **Post-approval edits (v0.3.2, 2.5):** `wp-core-symbols.txt`/`php-core-symbols.txt` → **`.toml`** (the content format was deferred to 2.5, so the `.txt` name was never a decision); §4.7's `new LegacyCalculator()` → **`new \LegacyCalculator()`** (generated files are namespaced — an unqualified class name does not fall back to global; E-WPX255 warns); §8's interop row updated — boundary typing + whitelist format **resolved in 2.5**, typed WP object wrappers remain deferred to **Phase 6**.
 
 ---
 
@@ -154,8 +156,8 @@ Effort was spent on the expensive row, exactly as the project rule requires.
 
 **Chosen:**
 1. **Capability resolution:** core capability list (curated by WPX, versioned per supported WP release) + capabilities declared in this plugin → found in neither = **`E-WPX210` warning** (not error — plugins add arbitrary caps at runtime); `strict_capabilities = true` escalates (02 §4.4).
-2. **WP symbol whitelist:** `wp-core-symbols.txt` in the compiler repo, maintained by the WPX project from the WordPress core reference, updated per WP release, changed via reviewed PRs; unknown symbols → `E-WPX211` warning + `unsafe php` or project allowlist in `wpx.toml` (02 §4.5).
-3. **PHP built-ins: a separate list** — `php-core-symbols.txt` (§3.7), covering `strlen`, `sprintf`, `array_*`, `json_*`, `bc*`, etc. Same warning mechanism, different file: the WP list covers WordPress; this one covers PHP itself.
+2. **WP symbol whitelist:** `wp-core-symbols.toml` in the compiler repo, maintained by the WPX project from the WordPress core reference, updated per WP release, changed via reviewed PRs; unknown symbols → `E-WPX211` warning + `unsafe php` or project allowlist in `wpx.toml` (02 §4.5). Format: 2.5 §3.4.
+3. **PHP built-ins: a separate list** — `php-core-symbols.toml` (§3.7), covering `strlen`, `sprintf`, `array_*`, `json_*`, `bc*`, etc. Same warning mechanism, different file: the WP list covers WordPress; this one covers PHP itself.
 
 **Rationale:** Corrects the two false claims flagged in review (`read` is core; no WP registry exists). Warnings-not-errors matches S-3 (never claim to prove what runtime grants can change).
 
@@ -430,8 +432,8 @@ The D-13 whitelist covers **WordPress**. PHP's own functions need a policy too:
 
 | Tier | List | Rule |
 |------|------|------|
-| 1. WordPress symbols | `wp-core-symbols.txt` | callable directly; unknown → `E-WPX211` + `unsafe`/allowlist (D-13.2) |
-| 2. **PHP built-ins** | **`php-core-symbols.txt`** | pure/stateless functions — `strlen`, `sprintf`, `array_*`, `json_*`, `number_format`, `bc*` — callable directly; same `E-WPX211` mechanism for unknowns |
+| 1. WordPress symbols | `wp-core-symbols.toml` | callable directly; unknown → `E-WPX211` + `unsafe`/allowlist (D-13.2) |
+| 2. **PHP built-ins** | **`php-core-symbols.toml`** | pure/stateless functions — `strlen`, `sprintf`, `array_*`, `json_*`, `number_format`, `bc*` — callable directly; same `E-WPX211` mechanism for unknowns |
 | 3. Everything else | — | ambient/stateful PHP (`header()`, `session_*`, `mysqli_*`, arbitrary classes) requires `unsafe php` (02 §4.1) |
 
 Note: `bc*` sits in tier 2 (legal to call) but is **discouraged** — decimal operators (§3.6d) are the blessed path and handle scale/fallback automatically. Both list files are maintained alongside each other, per WP/PHP release (D-13.3).
@@ -691,7 +693,7 @@ fn char_count(text: string): int {
 fn legacy_bonus(amount: decimal): decimal {
     unsafe php {                                // RAW PHP, verbatim (02 §4.1)
         // WPX-WARNING: unverified native code (bonus.wpx:8:5)
-        $legacy = new LegacyCalculator();
+        $legacy = new \LegacyCalculator();
         return $legacy->compute($amount);       // WPX local 'amount' → PHP $amount
     }
 }
@@ -882,7 +884,7 @@ plugin StudentManager {
     fn legacy_bonus(amount: decimal): decimal {
         unsafe php {
             // WPX-WARNING: unverified native code (wpx:…)
-            $legacy = new LegacyCalculator();
+            $legacy = new \LegacyCalculator();
             return $legacy->compute($amount);
         }
     }
@@ -957,7 +959,8 @@ Reading the capstone top-to-bottom, a basic-PHP developer should be able to say:
 |---|---|
 | Type inference, generics, nullability, `==`/truthiness semantics (non-decimal), string interpolation, **class-vs-model guidance**, constructor/visibility | **2.3 Type System** |
 | Module resolution mechanics, dependency/version management | 2.4 Module & Package System |
-| Interop boundary typing, **WP object types (`WP_Post` → `Post`)**, whitelist file formats | 2.5 Native Interoperability |
+| Interop boundary typing + whitelist file formats | ✅ **resolved — 2.5 Native Interoperability** |
+| **Typed WP object wrappers** (`WP_Post` → `Post`) | **Phase 6** (2.5 §3.3 — no driving example; 03 v0.2 already removed object types from params) |
 | **Schema migration** (owner: project owner; tied to "activation doesn't run on update", §4.2) | **Phase 6 — 6.4 Models & Database Abstractions** |
 | **Multisite** — per-site vs network activation; network-wide uninstall loop (uninstall.php per site) | **Phase 6 — 6.1 Project Structure + Spec 3.6** |
 | **Nested transactions / savepoints** (currently forbidden, E-WPX219) | revisit only on a demonstrated use case — reviewed decision before adding |

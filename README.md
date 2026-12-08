@@ -20,7 +20,7 @@ WPX lets developers write less repetitive code, build more securely, and retain 
 - 🔨 **Current: Phase 2 — Language Design**
   - 2.1 Philosophy **v0.3 approved** (D-1 ✓)
   - 2.2 Exploration final (v0.4) — **Style C (Natural) selected** (D-2 ✓)
-- ⏳ **Current: 2.4 Module & Package System revised (v0.2)** — app/library kinds, canonical imports, per-package namespaces, Composer rewriting, runtime gates; awaiting re-review
+- ⏳ **Current: 2.5 Native Interoperability drafted (v0.1)** — four surfaces, `unsafe php` contract, whitelist registry + adapters, Composer rules, E-WPX252–255; awaiting review
 - ⏳ Next: Review 03 → 2.3 Type System
 
 ## Key Principles

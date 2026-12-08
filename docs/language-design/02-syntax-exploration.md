@@ -1,9 +1,11 @@
 # WPX Language Design — 2.2 Syntax Exploration
 
-**Version:** 0.4
+**Version:** 0.5
 **Phase:** 2 — Language Research & Design (exploration artifact supporting milestone 2.2)
 **Status:** ✅ **Base style selected: Style C (Natural)** — owner decision D-2 · **D-1 approved (01 v0.3)** — milestone 2.2 unblocked
 **Gating note:** Resolved — `01-language-philosophy.md` v0.3 approved; 2.2 (Syntax Design) may begin on the Style C base.
+
+> **What changed in v0.5 (append-only corrections from later milestones — no new evidence):** import spelling normalized in §4.9 (2.4); §4.1's "verbatim" rule now names its one narrow exception — installed-Composer class prefixes are rewritten (2.5 D-55) — and requires **absolute class names** inside `unsafe php` (E-WPX255), with Scenario 9's `LegacyCalculator` fixed to `\LegacyCalculator`; whitelist files renamed `.txt` → `.toml` (format was always deferred to 2.5); `[allowlist]` → `[allowlists]` (root-only, 2.4 D-45); §4.1's diagnostics row adds E-WPX253.
 
 > **What changed in v0.4:** Style C renamed **"Natural"** (terminology fix per 01 v0.3 — "hybrid" reserved for the declarative+imperative model) · criteria sources synced to 01 v0.3 §3 (constraints C1–C4 + ranked tradeoffs) · **§6.4 per-scenario scoring added** (each example scored per trait, closing the bias check) · status/gating updated for D-1 approval.
 >
@@ -675,7 +677,7 @@ function blog_tagline(): string {
 function legacy_bonus(decimal $amount): decimal {
     unsafe php {                             // Level 3 — raw PHP, verbatim (§4.1)
         // WPX-WARNING: unverified native code (report.wpx:12:5)
-        $legacy = new LegacyCalculator();    // Composer class, no WPX types
+        $legacy = new \LegacyCalculator();    // Composer class, no WPX types
         return $legacy->compute($amount);    // $amount bound from WPX scope
     }
 }
@@ -691,7 +693,7 @@ fn blog_tagline(): string {
 fn legacy_bonus(amount: decimal): decimal {
     unsafe php {                             // RAW PHP — passed through verbatim (§4.1)
         // WPX-WARNING: unverified native code (report.wpx:12:5)
-        $legacy = new LegacyCalculator();
+        $legacy = new \LegacyCalculator();
         return $legacy->compute($amount);    // WPX local 'amount' bound as PHP $amount
     }
 }
@@ -707,7 +709,7 @@ fn blog_tagline(): string {
 fn legacy_bonus(amount: decimal): decimal {
     unsafe php {                             // RAW PHP — passed through verbatim (§4.1)
         // WPX-WARNING: unverified native code (report.wpx:12:5)
-        $legacy = new LegacyCalculator();
+        $legacy = new \LegacyCalculator();
         return $legacy->compute($amount);    // WPX local 'amount' bound as PHP $amount
     }
 }
@@ -862,11 +864,11 @@ content {
 
 | Rule | Statement |
 |------|-----------|
-| **Parsing** | The block's contents are tokenized as PHP and emitted unchanged into the generated file. WPX does not parse, rewrite, or type-check the interior. |
+| **Parsing** | The block's contents are tokenized as PHP and emitted unchanged into the generated file. WPX does not parse, rewrite, or type-check the interior. **One narrow exception (2.5 D-55):** class references whose prefix matches an installed Composer package are rewritten to their vendored names; every other token stays byte-identical. Class names must be absolute (`\Foo\Bar`) because generated files are namespaced (E-WPX255, 2.5 §3.3). |
 | **Variable binding** | WPX locals in scope are bound into the block as PHP variables named `$` + the WPX name (`min` → `$min`, `amount` → `$amount`). No other WPX value is implicitly visible. |
 | **Return** | A `return` inside the block returns from the enclosing WPX function. Returned values are dynamically typed; crossing the boundary emits an unchecked-boundary warning unless annotated. |
 | **Identical in every style** | A, B, and C all contain verbatim PHP (Scenarios 4 and 9). This is the core of the *never feel trapped* promise: Level 3 means **real PHP**, not a WPX imitation of PHP. |
-| **Diagnostics** | Every `unsafe php` block emits `WPX-WARNING: unverified native code (file:line)` in build output and a comment in generated code. |
+| **Diagnostics** | Every `unsafe php` block emits `WPX-WARNING: unverified native code (file:line)` in build output and a comment in generated code. A value returned into a declared WPX type adds **E-WPX253** (warning — unchecked crossing, 2.5 §3.2). |
 
 ### 4.2 `decimal` compilation and the small-helper rule (NFR-01 / NFR-04)
 
@@ -925,9 +927,9 @@ Code in Scenarios 6 shows `bcsub(...)` as shorthand; emitted code calls `WPX\Dec
 
 ### 4.5 Whitelisted WP APIs — who maintains the list
 
-- The **WPX core symbol whitelist** (`wp-core-symbols.txt`, in the compiler repository) defines which WordPress/PHP symbols may be called **without** `unsafe php`.
+- The **WPX core symbol whitelist** (`wp-core-symbols.toml`, in the compiler repository) defines which WordPress/PHP symbols may be called **without** `unsafe php`. (Renamed from `.txt` in 2.5; the format was deferred and is defined there.)
 - **Maintained by the WPX project**, derived from the WordPress core PHP reference and the PHP standard library, and **updated with each supported WordPress/PHP release**; changes land via reviewed PRs.
-- Symbols **not** on the list compile with warning `E-WPX211: unverified symbol "…"` and are treated as unverified: call them inside `unsafe php`, add them to the **project-level allowlist** (`wpx.toml → [allowlist]`), or upstream them to the whitelist.
+- Symbols **not** on the list compile with warning `E-WPX211: unverified symbol "…"` and are treated as unverified: call them inside `unsafe php`, add them to the **project-level allowlist** (`wpx.toml → [allowlists]`, root manifest only — 2.4 D-45), or upstream them to the whitelist.
 - `escape.html(...)` and friends are **WPX wrappers**, not whitelist entries: they compile directly to `esc_html()` etc. (see Scenario 11 note).
 
 ### 4.6 REST namespace and version
