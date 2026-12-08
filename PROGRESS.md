@@ -1,7 +1,7 @@
 # WPX — Progress Tracker
 
 **Last updated:** December 2026
-**Current phase:** Phase 3 — Language Specification (3.3 Type Rules)
+**Current phase:** Phase 3 — Language Specification (3.3 Type Rules in review)
 
 > Status legend: `⬜ Not started` · `🔨 In progress` · `✅ Complete` · `🧊 Blocked` · `⏭️ Deferred`
 
@@ -78,7 +78,7 @@
 |----|-----------|--------|-------|
 | 3.1 | Formal Grammar | ✅ **Approved (v0.2)** | `01-formal-grammar.md` — D-62…D-75; tokens/newline rule; `unsafe php` PHP-state lexer; full EBNF; precedence; E-WPX100–119 (113 retired → 117/118/119); keyword/record/attribute names; path placeholders; `hook init`; template v0.1 limits. v0.1 rejected; v0.2 resolved all review items and was approved |
 | 3.2 | Language Semantics | ✅ **Approved (v0.1)** | `02-semantics.md` — D-76…D-89: strict left-to-right evaluation + short-circuit/`??`; lexical scopes/shadowing (E-WPX221); path params bind immutable `string` (`int(id)` explicit, E-WPX223); `params` typed binding (E-WPX222); endpoint pipeline auth→permission→csrf→params→sanitize→validate→body; lazy `Query<T>`/persistence + model structural rules (E-WPX227/238); canonical space-joined `validate` (E-WPX239); transaction commit-only-on-normal-completion; codes E-WPX221–229, 237–239. **Approved by owner ("ok next")** |
-| 3.3 | Type Rules | ⬜ Not started | |
+| 3.3 | Type Rules | 🔨 In review | `03-type-rules.md` v0.1 — D-90…D-103 formalizing 04: closed type set (no float/any), one widening + email refinement + nullability assignability, inference/contexts, narrowing, operator/equality tables, decimal scale/div0 (232/236), fallible conversions (literal→compile), records (inferred, never written), `match`, `Query<T>`/`Predicate<T>`, model API incl. both `refresh` forms, frozen core methods; E-WPX230–236 formalized + new 259–262. Awaiting owner review |
 | 3.4 | Security Semantics | ⬜ Not started | |
 | 3.5 | Compilation Rules | ⬜ Not started | |
 | 3.6 | Compatibility Rules | ⬜ Not started | Relates to pending decision D-04 |
@@ -258,3 +258,4 @@ These must be resolved before or during the listed phase.
 | Dec 2026 | **3.1 Formal Grammar v0.2 APPROVED** — owner signed off ("ok next"); `01-formal-grammar.md` is the normative syntax; D-62…D-75 locked (E-WPX100–119) |
 | Dec 2026 | **3.2 Language Semantics v0.1 drafted** (`docs/language-spec/02-semantics.md`) — D-76…D-89: execution model, declarations vs runtime, evaluation order, scopes, construct/`Result`/`transaction` meanings, models/queries, endpoint pipeline + path params (immutable `string`, explicit `int(id)`) + `params` binding, hooks/filters, templates, `unsafe php`, canonical space-joined `validate`; new codes E-WPX221–229, 237–239. Awaiting review |
 | Dec 2026 | **3.2 APPROVED (v0.1)** — owner signed off ("ok next"); `02-semantics.md` is the normative semantics; D-76…D-89 locked |
+| Dec 2026 | **3.3 Type Rules v0.1 drafted** (`docs/language-spec/03-type-rules.md`) — D-90…D-103: assignability (int→decimal, email→string, T→T?), inference, narrowing, equality/no-truthiness, decimal scale + div-by-zero, conversions, records/`match`/queries, core methods, boundary typing; formalizes E-WPX230–236, adds 259–262. Awaiting review |
