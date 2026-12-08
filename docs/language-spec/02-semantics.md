@@ -1,15 +1,15 @@
 # WPX Language Specification — 3.2 Language Semantics
 
-**Version:** 0.1 (Draft for Review)
+**Version:** 0.1 (Approved)
 **Phase:** 3 — Language Specification
-**Status:** 🔨 Draft — awaiting review
+**Status:** ✅ Approved (v0.1 approved by owner as drafted)
 **Base:** Style C (**Natural**) · **Governing docs:** `01-language-philosophy.md` v0.3 (approved) · `02-syntax-exploration.md` v0.6 (evidence) · `03-syntax-design.md` v0.3.3 (approved — construct meaning, endpoints, lifecycle) · `04-type-system.md` v0.3 (approved — values, nullability, queries, equality) · `05-packages-modules.md` v0.3 (approved — imports, module level, lifecycle ownership) · `06-native-interop.md` v0.2 (approved — `unsafe php`, adapters) · **`01-formal-grammar.md` v0.2 (approved — syntax)**
 
 > **What this document is:** the **normative semantics** of WPX v0.1 — what every approved construct *means*, in what order it evaluates, what a declaration does at load versus at request time, how scopes and bindings work, how the endpoint pipeline runs, how queries and persistence behave, and the semantic checks the grammar deliberately leaves out. It resolves the items 3.1 deferred: path-parameter binding/typing (D-72), template v0.1 limits (D-74), the canonical `validate` spelling, and the semantic gaps recorded in 3.1 §11.
 >
 > **What it is not:** type checking, inference, `==`/truthiness typing, record/query typing (**3.3 Type Rules**), escaping contexts, sanitizer/capability/CSRF policy, `unsafe php` output warnings (**3.4 Security Semantics**), WPX→PHP output shapes, generated file layout, serialization formats, HTTP status code selection (**3.5 Compilation Rules**), supported versions and migration policy (**3.6 Compatibility Rules**). Where a rule belongs to another milestone, this document cites it instead of deciding it twice.
 
-> **v0.1 draft note (decisions taken here, D-76…D-89):**
+> **v0.1 approval note (decisions taken here, D-76…D-89):**
 > 1. **Evaluation is strict left-to-right, once**, with `&&`/`||` short-circuiting and `??` lazy; no observable reordering or memoisation (D-76).
 > 2. **Scopes are lexical**; nested shadowing is allowed, same-scope redeclaration is an error; function parameters are mutable; `_` binds nothing (D-77).
 > 3. **Path parameters bind as immutable `string` locals**; `{name}` matches one non-empty path segment; conversion is explicit (`int(id)`), never implicit (D-78).
@@ -1150,8 +1150,8 @@ Each row is checked by inspection against the productions and the decisions abov
 | Cited by section ID only | ✅ |
 | No new language surface added | ✅ |
 | Executed/verified by a compiler | ❌ **untested** until Phase 5/7 — no compiler exists |
-| Reviewed and approved by owner | ❌ not yet |
-| Milestone 3.2 marked complete | ❌ not until approval |
+| Reviewed and approved by owner | ✅ owner approved v0.1 as drafted ("ok next") |
+| Milestone 3.2 marked complete | ✅ complete on approval |
 
 ---
 

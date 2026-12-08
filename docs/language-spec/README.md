@@ -10,7 +10,7 @@ This directory holds the formal specification. Each file is one Phase 3 mileston
 | File | Milestone | Status | Scope |
 |---|---|---|---|
 | [`01-formal-grammar.md`](01-formal-grammar.md) | 3.1 Formal Grammar | ✅ **Approved v0.2** | Tokens, newline rule, `unsafe php` lexer mode, full EBNF, precedence, syntax-error codes E-WPX100–119 (113 retired; 117 deferred, 118 PHP-ism, 119 unterminated native) |
-| [`02-semantics.md`](02-semantics.md) | 3.2 Language Semantics | 🔨 **Draft v0.1 — in review** | Execution model, declarations vs. runtime, evaluation order, scopes/bindings, construct meanings, path parameters, `params`/endpoint pipeline, queries/persistence, lifecycle; D-76…D-89; E-WPX221–229, 237–239 |
+| [`02-semantics.md`](02-semantics.md) | 3.2 Language Semantics | ✅ **Approved v0.1** | Execution model, declarations vs. runtime, evaluation order, scopes/bindings, construct meanings, path parameters, `params`/endpoint pipeline, queries/persistence, lifecycle; D-76…D-89; E-WPX221–229, 237–239 |
 | `03-type-rules.md` | 3.3 Type Rules | ⬜ Not started | Type checking, conversions, records/queries (formalizes 04) |
 | `04-security-semantics.md` | 3.4 Security Semantics | ⬜ Not started | Escape contexts, `unsafe php` boundaries/warnings, compile-time vs. runtime checks |
 | `05-compilation-rules.md` | 3.5 Compilation Rules | ⬜ Not started | WPX→PHP mapping for every construct; generated-code behavior |

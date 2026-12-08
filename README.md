@@ -25,8 +25,8 @@ WPX lets developers write less repetitive code, build more securely, and retain 
   - 2.5 Native Interoperability **v0.2 approved** (D-49…D-61)
 - 🔨 **Current: Phase 3 — Language Specification**
   - 3.1 Formal Grammar — **v0.2 approved** (D-62…D-75; E-WPX100–119 with 113 retired; `unsafe php` lexer; full EBNF; path placeholders; keyword/record/attribute names)
-  - 3.2 Language Semantics — **v0.1 drafted, in review**
-- ⏳ Next: 3.2 Language Semantics → 3.3 Type Rules → 3.4 Security Semantics → 3.5 Compilation Rules → 3.6 Compatibility Rules
+  - 3.2 Language Semantics — **v0.1 approved** (D-76…D-89; E-WPX221–229, 237–239; pipeline, path params, queries)
+- ⏳ Next: 3.3 Type Rules → 3.4 Security Semantics → 3.5 Compilation Rules → 3.6 Compatibility Rules
 
 ## Key Principles
 
