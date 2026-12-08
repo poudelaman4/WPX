@@ -1044,7 +1044,7 @@ export model Student { … }
 
 ```rust
 // endpoints/students.wpx
-import { Student } from "models/student"
+import { Student } from "../models/student.wpx"
 
 endpoint GET "/students" { … }
 ```

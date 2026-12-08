@@ -1,8 +1,8 @@
 # WPX Language Design — 2.2 Syntax Design
 
-**Version:** 0.3 (Draft for Review)
+**Version:** 0.3.1 (Approved)
 **Phase:** 2 — Language Research & Design
-**Status:** 🔨 Draft — awaiting review
+**Status:** ✅ Approved — governing document for Phase 2 downstream (approved Dec 2026; post-approval edits noted below)
 **Base:** Style C (**Natural**) · **Governing docs:** `01-language-philosophy.md` v0.3 (approved) · `02-syntax-exploration.md` v0.4 (evidence)
 
 > **What changed in v0.3 (second review round — items 1–6 + bugs):**
@@ -14,6 +14,8 @@
 > 6. **Hidden magic removed** — endpoint built-ins `validated()` / `input()` declared (E-WPX212 now wired to a defined function); `paginate:` **owns** `page`/`per_page` with the clamp visible in its own declaration (`params:` must not redeclare them); `where` predicate semantics stated; consistency laws reworded honestly (one template syntax; positional calls, **no named arguments**); sanitize → validate order decided; model-vs-endpoint `validate` composition decided; `balance` gets `default: "0"`; **E-WPX216 is compile-time** (§3.5, §4.2, §4.3, §5).
 > 7. **Acceptance criterion ⑤ softened** — construct coverage = capstone (§7) **plus** the reference examples (`class` §3.3, `for`/`match` §3.4, `postType` §4.2, `hook`/`filter` §4.4) (§0, §7, §9).
 > 8. **Three citations spot-checked** per owner request: 01 §8 levels · 02 §4.6 namespace · 02 Scenario 6 lock/transaction — **all verified ✅**; 02's own Scenario 6 PHP sketch shares the try/COMMIT flaw — noted for the next 02 revision (§9).
+>
+> **Post-approval edits (v0.3.1):** §4.1's import example normalized to the single canonical form `import "models/student.wpx"` (per 2.4's import decision — dotted form withdrawn); `refresh(id): Result<void>` added to the §3.5 persistence table (closes the gap flagged in 04 §4.4).
 
 ---
 
@@ -300,6 +302,7 @@ fn broken(student_id: int): Result<string> {
 | `Type.create(fields)` | `Result<T>` | accepts a map — `validated()` or a `{ … }` map literal; mass-assignment rules apply (D-11.3) |
 | `instance.save()` | `Result<void>` | one prepared UPDATE/INSERT |
 | `Type.lock(id)` | `Result<T>` | row lock — **only valid inside `transaction`**; fetches inside the txn (02 Scenario 6) |
+| `instance.refresh()` | `Result<void>` | re-read one row (v0.3.1 — closes the gap flagged in 04 §4.4; used by 03 §4.4's hook example) |
 
 **Unused `Result` is a compile error — `E-WPX213`:** an expression of type `Result` must be consumed by `?`, `match`, assignment, or `return`. A bare `student.save();` statement is rejected — the language's entire error model would otherwise be silently bypassable. (Where no `Result`-returning context exists — hooks, filters, render — `match` is the way to consume it; see the hook example in §4.4.)
 
@@ -450,7 +453,7 @@ plugin StudentManager {
         drop_on_uninstall: false            // §4.8
     }
 
-    import models.student                   // multi-file only; capstone §7 is single-file
+    import "models/student.wpx"             // multi-file only; capstone §7 is single-file
 }
 ```
 
@@ -989,8 +992,8 @@ Reading the capstone top-to-bottom, a basic-PHP developer should be able to say:
 | Read test defined (01 §9) | ✅ (empirical run pending review/usability testing) |
 | **Citation verification vs 01 v0.3 / 02 v0.4 (item 18, v0.2)** | ✅ — table below |
 | **Three citations spot-checked on owner request (v0.3)** | ✅ — all three verified below |
-| **Reviewed and approved by owner** | ❌ **not yet — awaiting items 1–6 check** |
-| Milestone 2.2 marked complete | ❌ not until approval |
+| **Reviewed and approved by owner** | ✅ approved (Dec 2026) |
+| Milestone 2.2 marked complete | ✅ |
 
 **Citation verification results (item 18, v0.2):**
 

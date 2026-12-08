@@ -1,8 +1,8 @@
 # WPX Language Design — 2.3 Type System
 
-**Version:** 0.2 (Draft for Review)
+**Version:** 0.2 (Approved)
 **Phase:** 2 — Language Research & Design
-**Status:** 🔨 Draft — awaiting review
+**Status:** ✅ Approved — governing for records/Query/visibility consumed by 2.4+
 **Base:** Style C (**Natural**) · **Governing docs:** `01-language-philosophy.md` v0.3 (approved) · `02-syntax-exploration.md` v0.4 (evidence) · `03-syntax-design.md` v0.3 (approved — locks `find`/`Result`/decimal-operator/`==` decisions this document must stay consistent with)
 
 > **What changed in v0.2 (review items 1–N):**
@@ -374,7 +374,7 @@ hook save_post(post_id: int) {
 }
 ```
 
-> **Honest note (v0.2):** this body mirrors **03 v0.3 as written** (verified — the `match` example is at 03 line 601; the reviewer's v0.2 did not have it). **But `Student.refresh` has no signature anywhere in 03** — not in the persistence table (§3.5) nor anywhere else (grep: single occurrence, line 601). **Flagged gap: 03's next revision should add `refresh(id): Result<void>` to the persistence table.** The trace assumes exactly that signature; it is not silently invented.
+> **Honest note (v0.2):** this body mirrors **03 v0.3 as written** (verified — the `match` example is at 03 line 601; the reviewer's v0.2 did not have it). **03 v0.3 had no `Student.refresh` signature** — flagged as a gap and, per the 2.4 review, now **closed in 03 v0.3.1** (`refresh(): Result<void>` added to the §3.5 persistence table). The trace assumes exactly that signature.
 ✅ (with the flagged gap)
 
 **4.5 GET endpoint (03 §4.3):**
@@ -562,8 +562,8 @@ let label = match status {                         // subject string (pattern-be
 | Traceability, new items flagged (§6) | ✅ |
 | Deferral list with destinations (§7) | ✅ |
 | **Verifications run directly for this review** | ✅ — below |
-| **Reviewed and approved by owner** | ❌ not yet |
-| Milestone 2.3 marked complete | ❌ not until approval |
+| **Reviewed and approved by owner** | ✅ approved (Dec 2026) |
+| Milestone 2.3 marked complete | ✅ |
 
 **Verifications run for this review round:**
 
