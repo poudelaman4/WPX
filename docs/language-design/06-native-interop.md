@@ -499,7 +499,7 @@ A class name built into a string (`$c = "Symfony\\Uid\\Uuid"; new $c;`) is **not
 | `wp_create_user` | `( string $username, string $password, string $email = '' ): int\|WP_Error` — …/wp_create_user/ | ✅ `Result<int>` |
 | `wp_delete_term` | `( int $term, string $taxonomy, array\|string $args = array() ): bool\|int\|WP_Error`, `0` = default term — …/wp_delete_term/ | ❌ **withdrawn** — untypable; docs example removed |
 | `strlen` | PHP: `( string $string ): int` | ✅ total |
-| `current_user_can` | `( string $capability, mixed ...$args ): bool` | ✅ one-arg overload only |
+| `current_user_can` | `( string $capability, mixed $args ): bool` (source is variadic) — …/current_user_can/ | ✅ one-arg overload only |
 
 ---
 
