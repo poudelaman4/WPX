@@ -24,7 +24,7 @@ WPX lets developers write less repetitive code, build more securely, and retain 
   - 2.4 Module & Package System **v0.3 approved** (D-34…D-48)
   - 2.5 Native Interoperability **v0.2 approved** (D-49…D-61)
 - 🔨 **Current: Phase 3 — Language Specification**
-  - 3.1 Formal Grammar — **in progress**
+  - 3.1 Formal Grammar — **v0.1 drafted, in review** (D-62…D-71; E-WPX100–119; `unsafe php` lexer; full EBNF; `docs/language-spec/README.md` index)
 - ⏳ Next: 3.2 Language Semantics → 3.3 Type Rules → 3.4 Security Semantics → 3.5 Compilation Rules → 3.6 Compatibility Rules
 
 ## Key Principles

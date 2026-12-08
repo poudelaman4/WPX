@@ -69,14 +69,14 @@
 
 ---
 
-## Phase 3 — Language Specification ⬜
+## Phase 3 — Language Specification 🔨
 
 **Objective:** WPX Language Specification v0.1.
 **Deliverable:** `WPX Language Specification v0.1`
 
 | ID | Milestone | Status | Notes |
 |----|-----------|--------|-------|
-| 3.1 | Formal Grammar | 🔨 In progress | `01-formal-grammar.md` drafted |
+| 3.1 | Formal Grammar | 🔨 In progress | `01-formal-grammar.md` v0.1 drafted — D-62…D-71; tokens/newline rule; `unsafe php` PHP-state lexer; full EBNF; precedence; E-WPX100–119; spec index added |
 | 3.2 | Language Semantics | ⬜ Not started | |
 | 3.3 | Type Rules | ⬜ Not started | |
 | 3.4 | Security Semantics | ⬜ Not started | |
@@ -254,4 +254,4 @@ These must be resolved before or during the listed phase.
 | Dec 2026 | **2.4 APPROVED (v0.2)** — owner signed off; `05-packages-modules.md` becomes governing for package layout/Composer consumed by 2.5 |
 | Dec 2026 | **2.5 → v0.2** — review round 1 fixed: **generated registry** (`wordpress-stubs`/reflection; all `unverified`; `verified` needs recorded audit; every doc entry re-checked) · **`wp_delete_term` withdrawn** (real core: 3 params, `0` = default term, `bool\|int\|WP_Error`) · **`get_option` → `string?`** (`mixed` + filters; 03 example `?? ""`) · **guards non-fatal** (nullable-only, mismatch → `null`) · **primitives-only** registry + datetime = UTC `Y-m-d H:i:s` (no implicit local conversion) · **`declare(strict_types=1)`** decided · `unsafe php` `return` in `transaction`/`template` = E-WPX256, output = E-WPX257, body lexing deferred to Phase 3.1 · **token-based** rewriting limits + `WPX\*` exemption · **typed allowlists** (generated signature; untypable → E-WPX254) · **library protection construct-level** + E-WPX258 heuristic · ASCII adapters · one versioning scheme · section-ID citations; docs 02→v0.6, 03→v0.3.3, 04→v0.3, 05→v0.3; awaiting review |
 | Dec 2026 | **2.5 APPROVED (v0.2)** — owner signed off ("ok done"); `06-native-interop.md` becomes governing for native boundaries; **Phase 2 complete** |
-| Dec 2026 | **Phase 3 started — 3.1 Formal Grammar** — `docs/language-spec/01-formal-grammar.md` v0.1: lexical grammar, PHP-body lexing, EBNF for all constructs, precedence, syntax-error codes |
+| Dec 2026 | **Phase 3 started — 3.1 Formal Grammar** — `docs/language-spec/01-formal-grammar.md` v0.1 + spec index. **D-62** NEWLINE token + deterministic continuation suppression (no semicolons, one statement/line); **D-63** `//` comments only; **D-64** no string interpolation in v0.1 (resolves 03/04 deferral); **D-65** `unsafe php` captured as one RAW token by a PHP-state lexer (strings/comments/heredoc/nowdoc/`#[`; tags forbidden); **D-66** LL(2) brace disambiguation (record vs block, `{}` by position); **D-67** syntax codes **E-WPX100–119** (120–199 reserved); **D-68** ASCII identifiers, hard vs contextual keywords; **D-69** signed integers only, no float literals; **D-70** fixed template grammar (`table of`/`columns`/elements/`raw`/`link`); **D-71** metadata `,`-or-newline separators. Full EBNF for all 03 §3–§4 + 05 §3.2 constructs, precedence table, 11 valid + 22 invalid examples, `unsafe php` adversarial trace, traceability, Appendix A (05 compact sketches flagged; validation spelling → 3.2). Awaiting review |
