@@ -57,7 +57,7 @@
 | D-50 | `unsafe php` contract | **statement-only · one-way binding · declarations forbidden · `return` banned in `transaction`/`template` (E-WPX256) · output = E-WPX257** | §3.2 |
 | D-51 | Native classes | **absolute `\FQCN` (E-WPX255) · `WPX\*` exempt · token-based rewriting · strings not rewritten** | §3.3 |
 | D-52 | WP objects | **wrappers → Phase 6 · objects never bind to WPX vars · IDs cross** | §3.4 |
-| D-53 | Registry | **generated from stubs/reflection · one file per release · primitives only · overloads by arity · call-site defaults · no `since`** | §3.5 |
+| D-53 | Registry | **generated from stubs/reflection · one file per release · primitives only · overloads by arity · defaults only when they match WP · no `since`** | §3.5 |
 | D-54 | Adapters | **`none` · `false_to_null` · `wp_error_to_result` (ASCII) · guards only on nullable returns; mismatch → `null`** | §3.6 |
 | D-55 | Provenance | **generated = `unverified` · `verified` needs a recorded audit · CI existence check · docs entries must be checked (hard rule)** | §3.7 |
 | D-56 | Composer | **root-only deps · library `[native.requires]` satisfied by root · vendored + rewritten · no generated bindings** | §3.8 |
@@ -176,7 +176,7 @@ audit   = "wp-6.5/wp_create_user"
 | `audit` | required iff `verified`; must resolve to a check record |
 | `overloads` | separate rows, keyed by arity |
 
-- **Why `get_option` is `string?` and exposes one parameter:** core returns `mixed` — arrays, scalars, objects; `pre_option_*` / `option_*` filters can change the type. A plain `string` would be a false guarantee. The narrowed entry accepts **`string` only**, and the guard turns anything else into `null`. Its second parameter (`mixed $default = false`) is **not exposed**: inventing a WPX default would silently change the missing-option behavior, and no WPX type can describe `mixed`. 03's example accordingly becomes `get_option("blogdescription") ?? ""`.
+- **Why `get_option` is `string?` and exposes one parameter:** core returns `mixed` — arrays, scalars, objects; `pre_option_*` / `option_*` filters can change the type. A plain `string` would be a false guarantee. The narrowed entry accepts **`string` only**, and the guard turns anything else into `null`. Its second parameter (`mixed $default = false`) is **not exposed**: inventing a WPX default would silently change the missing-option behavior, and no WPX type can describe `mixed`. 03's example accordingly becomes `get_option("blogdescription") ?? ""`. **`verified` here covers the exposed `string?` contract and guard, never a claim that the stored value is always a string.**
 - **Optional defaults are filled only when they match WP's own default** (e.g. `wp_create_user(..., $email = '')`). Where WP's default is untypable and supplying a WPX default would change behavior, the entry **omits that parameter and narrows the return instead** (`get_option`). WPX never rewrites WP semantics behind a typed call.
 - **Untypable APIs are omitted on purpose**: `wp_insert_post` (`array<string,mixed>` in, `int|WP_Error` out), `wp_delete_term` (below), anything taking `callable`. They remain reachable via `unsafe php` (§4.4).
 - **`wp_delete_term` is the worked rejection** (checked this round): core is `wp_delete_term( int $term, string $taxonomy, array|string $args = array() ): bool|int|WP_Error` — three params, and **`0` means "attempted to delete the default term"**. No primitive return type can represent `true | false | 0 | WP_Error` truthfully, so **it is not whitelisted**; call it in `unsafe php`.
@@ -203,7 +203,7 @@ audit   = "wp-6.5/wp_create_user"
 ### 3.7 Provenance (D-55)
 
 - **Generated = `unverified`.** No generator output is ever `verified` by default.
-- **`verified` requires** a recorded audit: reference URL or stub commit, the checked signature, and the date. CI asserts the symbol **exists** in each supported release and that the arity is callable (`function_exists` + reflection where available).
+- **`verified` requires** a recorded audit: reference URL or stub commit, the checked signature, and the date. For a **narrowed** entry (`narrowed_from = "mixed"`), the audit covers the **exposed nullable signature + guard semantics**, not a claim that the runtime value is always that type. CI asserts the symbol **exists** in each supported release and that the arity is callable (`function_exists` + reflection where available).
 - **`unverified` entries** are legal but every call site emits **E-WPX211** (03 D-13.2, 04 D-33) — the compiler never presents an unverified signature as proven.
 - **Docs check (hard rule):** any entry cited in a design document is verified against WordPress/PHP before the document ships. This round's checks and the withdrawn entry are in §8.
 - Registry changes are reviewed PRs; malformed entries fail with **E-WPX254**.
