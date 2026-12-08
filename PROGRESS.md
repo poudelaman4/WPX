@@ -1,7 +1,7 @@
 # WPX — Progress Tracker
 
 **Last updated:** December 2026
-**Current phase:** Phase 3 — Language Specification (3.1–3.2 approved; 3.3–3.6 drafted, in review — owner reviewing later)
+**Current phase:** Phase 4 — Compiler Architecture & Infrastructure (4.1–4.4 drafted, in review; 3.3–3.6 also in review)
 
 > Status legend: `⬜ Not started` · `🔨 In progress` · `✅ Complete` · `🧊 Blocked` · `⏭️ Deferred`
 
@@ -14,7 +14,7 @@
 | 1 | Foundation & Product Definition | 🔨 In progress | 1.1–1.2 done; 1.3/1.4 drafted in `BLUEPRINT.md` |
 | 2 | Language Research & Design | ✅ Complete | 2.1–2.5 approved |
 | 3 | Language Specification | 🔨 In progress | 3.1–3.2 approved; **3.3–3.6 drafted (v0.1, in review)** — all six documents drafted; spec v0.1 pending owner review/approval of 3.3–3.6 |
-| 4 | Compiler Architecture & Infrastructure | ⬜ Not started | 0% |
+| 4 | Compiler Architecture & Infrastructure | 🔨 In progress | 4.1–4.4 drafted v0.1, in review (design only; no code yet) |
 | 5 | Core Compiler Implementation | ⬜ Not started | 0% |
 | 6 | WordPress Integration | ⬜ Not started | 0% |
 | 7 | Security & Performance Engineering | ⬜ Not started | 0% |
@@ -87,18 +87,18 @@
 
 ---
 
-## Phase 4 — Compiler Architecture & Infrastructure ⬜
+## Phase 4 — Compiler Architecture & Infrastructure 🔨
 
 **Deliverable:** `Compiler Architecture Document` + test harness skeleton
 
 | ID | Milestone | Status | Notes |
 |----|-----------|--------|-------|
-| 4.1 | Compiler Architecture | ⬜ Not started | |
-| 4.2 | Intermediate Representation (WPIR) | ⬜ Not started | |
-| 4.3 | Compiler Infrastructure | ⬜ Not started | |
-| 4.4 | Testing Infrastructure | ⬜ Not started | |
+| 4.1 | Compiler Architecture | 🔨 In review | `docs/compiler-architecture/01-compiler-architecture.md` v0.1 — D-138…D-142: **Rust core** (D-02 resolved), pipeline lex→parse→resolve→check→WPIR→PHP→assemble, span-carrying AST mirroring 3.1, deterministic module graph, versioned registry inputs, crate layout |
+| 4.2 | Intermediate Representation (WPIR) | 🔨 In review | `02-wpir.md` v0.1 — D-143…D-146: WP-semantic nodes (not PHP text), lowering table (`?`/transaction/conversions/chains→QueryPlan/templates/contexts/persistence ops), typed+scaled+spanned metadata, `wpir-dump/v1`, target trait (PHP only v0.1) |
+| 4.3 | Compiler Infrastructure | 🔨 In review | `03-infrastructure.md` v0.1 — D-147…D-151: diagnostic record + accumulation, bounded parser recovery (no partial output), spans + `wpx-sourcemap/v1` sidecar, deterministic pipeline (lock verify → compile → composer hardening → sorted assembly), content-hash caching, `wpx build/check` + exit codes 0/1/2 |
+| 4.4 | Testing Infrastructure | 🔨 In review | `04-testing-infrastructure.md` v0.1 — D-152…D-155: layers L0–L4 (unit/conformance/snapshots/WP execution/benchmarks), corpus fixture formats with spec traceability, coverage obligations (every code/example/production), harness skeleton (honest zero-assertion), bench hooks |
 
-**Dependencies:** Phase 3 complete.
+**Dependencies:** Phase 3 documents drafted (3.1–3.2 approved; 3.3–3.6 in review). Architecture ready for Phase 5 on approval.
 
 ---
 
@@ -217,7 +217,7 @@ These must be resolved before or during the listed phase.
 | ID | Decision | Options | Target Phase | Status |
 |----|----------|---------|--------------|--------|
 | D-01 | Exact syntax | PHP-like, custom, or hybrid | Phase 2 (2.1) | ✅ **DECIDED: Style C — Natural** (D-2, Dec 2026); remaining syntax choices D-3…D-13 |
-| D-02 | Compiler implementation language | Rust, TypeScript, or other | Phase 1 (1.4) | 💡 Recommended: Rust (BLUEPRINT §7) |
+| D-02 | Compiler implementation language | Rust, TypeScript, or other | Phase 1 (1.4) | ✅ **DECIDED (draft)**: Rust compiler core, single binary (4.1 D-138); TS reserved for Phase 9 editor client |
 | D-03 | First release target | PHP only, or PHP + TypeScript | Phase 1 (1.3) | ✅ **DECIDED: PHP only** for v0.1 (2.2 D-12, Dec 2026); TS/JS in Phase 8 |
 | D-04 | Min. WordPress & PHP versions | TBD | Phase 3 (3.6) | ✅ **DECIDED (draft)**: WP ≥ 6.4 × PHP 8.2–8.5 pair rule (3.6 D-131; facts checked Dec 2026); floor rises as branches EOL (8.2 exits ~2027) |
 | D-05 | Type system & module architecture | TBD | Phase 2 (2.3–2.4) | ✅ **Type system approved** (2.3 v0.3 post-approval, D-14…D-33); ✅ **module system approved** (2.4 v0.3 post-approval, D-34…D-48) |
@@ -262,3 +262,7 @@ These must be resolved before or during the listed phase.
 | Dec 2026 | **3.4 Security Semantics v0.1 drafted** (`04-security-semantics.md`) — D-104…D-116: check matrix, capabilities/CSRF/sanitizers/mass-assignment, escaping contexts; new codes E-WPX263–266. Awaiting review |
 | Dec 2026 | **3.5 Compilation Rules v0.1 drafted** (`05-compilation-rules.md`) — D-117…D-130: layout/gates, inline lowering, helpers, endpoint/serialization/SQL/persistence/template generation. Awaiting review |
 | Dec 2026 | **3.6 Compatibility Rules v0.1 drafted** (`06-compatibility.md`) — D-131…D-137 resolves D-04 (PHP 8.2–8.5 × WP ≥ 6.4 pair rule; facts checked Dec 2026); E-WPX267. **Phase 3 documents complete as drafts (3.3–3.6 in review per owner; spec v0.1 on approval)** |
+| Dec 2026 | **Phase 4 started — 4.1 Compiler Architecture v0.1 drafted** (`docs/compiler-architecture/01-…`) — D-138…D-142: Rust core resolves D-02; pipeline/AST/module-graph/registry design. Awaiting review |
+| Dec 2026 | **4.2 WPIR v0.1 drafted** — D-143…D-146: WP-semantic IR, lowering table, typed metadata, dump format, target trait. Awaiting review |
+| Dec 2026 | **4.3 Compiler Infrastructure v0.1 drafted** — D-147…D-151: diagnostics/recovery, spans/source maps, deterministic build + caching, CLI contract. Awaiting review |
+| Dec 2026 | **4.4 Testing Infrastructure v0.1 drafted** — D-152…D-155: layers L0–L4, corpus fixtures, coverage obligations, harness skeleton. **Phase 4 documents complete as drafts (all in review; no code yet)** |

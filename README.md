@@ -30,7 +30,12 @@ WPX lets developers write less repetitive code, build more securely, and retain 
   - 3.4 Security Semantics — **v0.1 drafted, in review** (D-104…D-116; E-WPX263–266)
   - 3.5 Compilation Rules — **v0.1 drafted, in review** (D-117…D-130; WPX→PHP lowering)
   - 3.6 Compatibility Rules — **v0.1 drafted, in review** (D-131…D-137; PHP 8.2–8.5 × WP ≥ 6.4 — resolves D-04)
-- ⏳ Phase 3 documents complete as drafts — owner review of 3.3–3.6 next; then Phase 4 (Compiler Architecture)
+- 🔨 **Current: Phase 4 — Compiler Architecture & Infrastructure**
+  - 4.1 Compiler Architecture — **v0.1 drafted, in review** (D-138…D-142; Rust core resolves D-02)
+  - 4.2 WPIR — **v0.1 drafted, in review** (D-143…D-146)
+  - 4.3 Compiler Infrastructure — **v0.1 drafted, in review** (D-147…D-151)
+  - 4.4 Testing Infrastructure — **v0.1 drafted, in review** (D-152…D-155)
+- ⏳ Phase 3 (3.3–3.6) and Phase 4 documents drafted — owner review pending; then Phase 5 (Core Compiler Implementation)
 
 ## Key Principles
 
