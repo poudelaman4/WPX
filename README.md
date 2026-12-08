@@ -27,7 +27,10 @@ WPX lets developers write less repetitive code, build more securely, and retain 
   - 3.1 Formal Grammar — **v0.2 approved** (D-62…D-75; E-WPX100–119 with 113 retired; `unsafe php` lexer; full EBNF; path placeholders; keyword/record/attribute names)
   - 3.2 Language Semantics — **v0.1 approved** (D-76…D-89; E-WPX221–229, 237–239; pipeline, path params, queries)
   - 3.3 Type Rules — **v0.1 drafted, in review** (D-90…D-103; E-WPX230–236 formalized, 259–262 new)
-- ⏳ Next: 3.4 Security Semantics → 3.5 Compilation Rules → 3.6 Compatibility Rules
+  - 3.4 Security Semantics — **v0.1 drafted, in review** (D-104…D-116; E-WPX263–266)
+  - 3.5 Compilation Rules — **v0.1 drafted, in review** (D-117…D-130; WPX→PHP lowering)
+  - 3.6 Compatibility Rules — **v0.1 drafted, in review** (D-131…D-137; PHP 8.2–8.5 × WP ≥ 6.4 — resolves D-04)
+- ⏳ Phase 3 documents complete as drafts — owner review of 3.3–3.6 next; then Phase 4 (Compiler Architecture)
 
 ## Key Principles
 

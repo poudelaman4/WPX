@@ -1,7 +1,7 @@
 # WPX — Progress Tracker
 
 **Last updated:** December 2026
-**Current phase:** Phase 3 — Language Specification (3.3 Type Rules in review)
+**Current phase:** Phase 3 — Language Specification (3.1–3.2 approved; 3.3–3.6 drafted, in review — owner reviewing later)
 
 > Status legend: `⬜ Not started` · `🔨 In progress` · `✅ Complete` · `🧊 Blocked` · `⏭️ Deferred`
 
@@ -13,7 +13,7 @@
 |-------|------|--------|------------|
 | 1 | Foundation & Product Definition | 🔨 In progress | 1.1–1.2 done; 1.3/1.4 drafted in `BLUEPRINT.md` |
 | 2 | Language Research & Design | ✅ Complete | 2.1–2.5 approved |
-| 3 | Language Specification | 🔨 In progress | 3.1 approved (v0.2); 3.2 approved (v0.1); 3.3 next |
+| 3 | Language Specification | 🔨 In progress | 3.1–3.2 approved; **3.3–3.6 drafted (v0.1, in review)** — all six documents drafted; spec v0.1 pending owner review/approval of 3.3–3.6 |
 | 4 | Compiler Architecture & Infrastructure | ⬜ Not started | 0% |
 | 5 | Core Compiler Implementation | ⬜ Not started | 0% |
 | 6 | WordPress Integration | ⬜ Not started | 0% |
@@ -22,7 +22,7 @@
 | 9 | Developer Experience & Tooling | ⬜ Not started | 0% |
 | 10 | Validation, Release & Ecosystem | ⬜ Not started | 0% |
 
-**Overall progress: 7 / 50 minor milestones approved (2.1–2.5, 3.1–3.2); 3.3 next**
+**Overall progress: 7 / 50 minor milestones approved (2.1–2.5, 3.1–3.2); 3.3–3.6 drafted in review**
 
 ---
 
@@ -79,9 +79,9 @@
 | 3.1 | Formal Grammar | ✅ **Approved (v0.2)** | `01-formal-grammar.md` — D-62…D-75; tokens/newline rule; `unsafe php` PHP-state lexer; full EBNF; precedence; E-WPX100–119 (113 retired → 117/118/119); keyword/record/attribute names; path placeholders; `hook init`; template v0.1 limits. v0.1 rejected; v0.2 resolved all review items and was approved |
 | 3.2 | Language Semantics | ✅ **Approved (v0.1)** | `02-semantics.md` — D-76…D-89: strict left-to-right evaluation + short-circuit/`??`; lexical scopes/shadowing (E-WPX221); path params bind immutable `string` (`int(id)` explicit, E-WPX223); `params` typed binding (E-WPX222); endpoint pipeline auth→permission→csrf→params→sanitize→validate→body; lazy `Query<T>`/persistence + model structural rules (E-WPX227/238); canonical space-joined `validate` (E-WPX239); transaction commit-only-on-normal-completion; codes E-WPX221–229, 237–239. **Approved by owner ("ok next")** |
 | 3.3 | Type Rules | 🔨 In review | `03-type-rules.md` v0.1 — D-90…D-103 formalizing 04: closed type set (no float/any), one widening + email refinement + nullability assignability, inference/contexts, narrowing, operator/equality tables, decimal scale/div0 (232/236), fallible conversions (literal→compile), records (inferred, never written), `match`, `Query<T>`/`Predicate<T>`, model API incl. both `refresh` forms, frozen core methods; E-WPX230–236 formalized + new 259–262. Awaiting owner review |
-| 3.4 | Security Semantics | ⬜ Not started | |
-| 3.5 | Compilation Rules | ⬜ Not started | |
-| 3.6 | Compatibility Rules | ⬜ Not started | Relates to pending decision D-04 |
+| 3.4 | Security Semantics | 🔨 In review | `04-security-semantics.md` v0.1 — D-104…D-116: compile/build/runtime check matrix; capabilities (E-WPX210 warning, `strict_capabilities` manifest escalation); CSRF context matrix + `action` rules (E-WPX215/266); frozen sanitizer stages trim/strip_tags/lower/upper/text (E-WPX263); mass assignment structural + direct-flow E-WPX212; escaping contexts text/attr/URL + `link()`/`escape.*`; `raw()` E-WPX264, script/style/on* E-WPX265; admin capability-required, block attribute guards; codes 263–266. Awaiting owner review |
+| 3.5 | Compilation Rules | 🔨 In review | `05-compilation-rules.md` v0.1 — D-117…D-130: artifact layout (05 §3.5) + registration sequence; header/gates; inline lowering (no query/model runtime — only Result/Decimal/Util vendored); `?`/transaction expansion; decimal/int arithmetic (overflow leak documented), ÷0 E-WPX236; conversions; endpoint pipeline generation (200/400/403/500 payloads) + serialization; inline parameterized SQL with PK tie-break; DDL mapping + CRUD/post_meta generation + failure codes; template/block generation; hook/filter/postType registration; whitelist/`unsafe php` generation. Awaiting owner review |
+| 3.6 | Compatibility Rules | 🔨 In review | `06-compatibility.md` v0.1 — D-131…D-137, **resolves D-04**: supported matrix PHP 8.2–8.5 × WP ≥ 6.4 pair rule (facts checked Dec 2026: PHP 8.1 EOL Dec 2025, 8.2 EOL Dec 2026; WP compat table); window maintenance (8.2 exits ~Mar 2027 revision); E-WPX267 for out-of-matrix declared floors; spec/compiler semver + codes never reused; backward-compat/deprecation; lockfile forward-migration; multisite unsupported; Phase-10 test obligation. Awaiting owner review |
 
 **Dependencies:** Phase 2 complete. This phase must resolve all pending decisions D-01 → D-06.
 
@@ -219,7 +219,7 @@ These must be resolved before or during the listed phase.
 | D-01 | Exact syntax | PHP-like, custom, or hybrid | Phase 2 (2.1) | ✅ **DECIDED: Style C — Natural** (D-2, Dec 2026); remaining syntax choices D-3…D-13 |
 | D-02 | Compiler implementation language | Rust, TypeScript, or other | Phase 1 (1.4) | 💡 Recommended: Rust (BLUEPRINT §7) |
 | D-03 | First release target | PHP only, or PHP + TypeScript | Phase 1 (1.3) | ✅ **DECIDED: PHP only** for v0.1 (2.2 D-12, Dec 2026); TS/JS in Phase 8 |
-| D-04 | Min. WordPress & PHP versions | TBD | Phase 3 (3.6) | ⬜ Open |
+| D-04 | Min. WordPress & PHP versions | TBD | Phase 3 (3.6) | ✅ **DECIDED (draft)**: WP ≥ 6.4 × PHP 8.2–8.5 pair rule (3.6 D-131; facts checked Dec 2026); floor rises as branches EOL (8.2 exits ~2027) |
 | D-05 | Type system & module architecture | TBD | Phase 2 (2.3–2.4) | ✅ **Type system approved** (2.3 v0.3 post-approval, D-14…D-33); ✅ **module system approved** (2.4 v0.3 post-approval, D-34…D-48) |
 | D-06 | Third-party libs & native boundaries | TBD | Phase 2 (2.5) | ✅ **DECIDED** (`06-native-interop.md` v0.2, D-49…D-61) — approved Dec 2026 |
 
@@ -259,3 +259,6 @@ These must be resolved before or during the listed phase.
 | Dec 2026 | **3.2 Language Semantics v0.1 drafted** (`docs/language-spec/02-semantics.md`) — D-76…D-89: execution model, declarations vs runtime, evaluation order, scopes, construct/`Result`/`transaction` meanings, models/queries, endpoint pipeline + path params (immutable `string`, explicit `int(id)`) + `params` binding, hooks/filters, templates, `unsafe php`, canonical space-joined `validate`; new codes E-WPX221–229, 237–239. Awaiting review |
 | Dec 2026 | **3.2 APPROVED (v0.1)** — owner signed off ("ok next"); `02-semantics.md` is the normative semantics; D-76…D-89 locked |
 | Dec 2026 | **3.3 Type Rules v0.1 drafted** (`docs/language-spec/03-type-rules.md`) — D-90…D-103: assignability (int→decimal, email→string, T→T?), inference, narrowing, equality/no-truthiness, decimal scale + div-by-zero, conversions, records/`match`/queries, core methods, boundary typing; formalizes E-WPX230–236, adds 259–262. Awaiting review |
+| Dec 2026 | **3.4 Security Semantics v0.1 drafted** (`04-security-semantics.md`) — D-104…D-116: check matrix, capabilities/CSRF/sanitizers/mass-assignment, escaping contexts; new codes E-WPX263–266. Awaiting review |
+| Dec 2026 | **3.5 Compilation Rules v0.1 drafted** (`05-compilation-rules.md`) — D-117…D-130: layout/gates, inline lowering, helpers, endpoint/serialization/SQL/persistence/template generation. Awaiting review |
+| Dec 2026 | **3.6 Compatibility Rules v0.1 drafted** (`06-compatibility.md`) — D-131…D-137 resolves D-04 (PHP 8.2–8.5 × WP ≥ 6.4 pair rule; facts checked Dec 2026); E-WPX267. **Phase 3 documents complete as drafts (3.3–3.6 in review per owner; spec v0.1 on approval)** |

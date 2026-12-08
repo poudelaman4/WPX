@@ -18,7 +18,7 @@
 > 6. **Escaping is by output context** — HTML text, HTML attribute, URL — with `link(x)` defined as URL-escaped text output, and the `escape.html`/`escape.url`/`escape.html_post` wrappers defined as plain-string functions with no taint tracking (D-109).
 > 7. **`raw(x)` is the visible opt-out and warns (E-WPX264)**; expressions in `<script>`/`<style>` children or `on*` attributes have no v0.1 context and are E-WPX265 (D-110).
 > 8. **Admin pages require a `capability(...)` permission** (missing E-WPX201, `public` E-WPX266); blocks have no permission surface and get a defined attribute-guard policy instead; hooks/filters get no WPX gate (D-111).
-> 9. **Queries/writes are injection-safe by construction:** values are bound parameters, identifiers come only from the schema; the model `validate` invariant runs on every write (D-112).
+> 9. **Queries/writes are injection-safe by construction:** values are bound parameters, identifiers come only from the schema; the model `validate` invariant runs on every write (D-113).
 > 10. **`unsafe php` in templates warns E-WPX257; library `unsafe php` is reported at build (E-WPX258 heuristic)** — restated as security rules (D-113).
 
 ---
