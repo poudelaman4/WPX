@@ -1,8 +1,8 @@
 # WPX Language Design — 2.5 Native Interoperability
 
-**Version:** 0.2 (Draft for Review)
+**Version:** 0.2 (Approved)
 **Phase:** 2 — Language Research & Design
-**Status:** 🔨 Draft — awaiting review
+**Status:** ✅ Approved — governing for native interop consumed by Phase 3+
 **Base:** Style C (**Natural**) · **Governing docs:** `01-language-philosophy.md` v0.3 (approved — C3 floor, S-3) · `02-syntax-exploration.md` v0.6 (evidence — `unsafe php`, whitelist, Scenario 9) · `03-syntax-design.md` v0.3.3 (approved — symbol tiers, interop, whitelists) · `04-type-system.md` v0.3 (approved — D-33 adapters/status, no `any`, refined types) · `05-packages-modules.md` v0.3 (approved — Composer vendoring/rewriting, allowlists)
 
 > **What changed in v0.2 (review items):**
@@ -487,8 +487,8 @@ A class name built into a string (`$c = "Symfony\\Uid\\Uuid"; new $c;`) is **not
 | Library rule honest (§3.11) | ✅ |
 | Codes single-meaning (§3.12) | ✅ |
 | Section-based citations only (§6, this section) | ✅ |
-| **Reviewed and approved by owner** | ❌ not yet |
-| Milestone 2.5 marked complete | ❌ not until approval |
+| **Reviewed and approved by owner** | ✅ approved (Dec 2026) |
+| Milestone 2.5 marked complete | ✅ |
 
 **Entries cited in this document — checked against WordPress/PHP this round:**
 
