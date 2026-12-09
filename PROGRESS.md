@@ -1,7 +1,7 @@
 # WPX — Progress Tracker
 
 **Last updated:** December 2026
-**Current phase:** Phase 5 — Core Compiler Implementation (starting — 5.1 Lexer and Parser next; Rust toolchain setup pending; Phase 4 reviewed complete, 3.3–3.6 still awaiting owner approval)
+**Current phase:** Phase 5 — Core Compiler Implementation (5.1 Lexer and Parser complete; 5.2 AST and Semantic Analysis next; Phase 4 reviewed complete, 3.3–3.6 still awaiting owner approval)
 
 > Status legend: `⬜ Not started` · `🔨 In progress` · `✅ Complete` · `🧊 Blocked` · `⏭️ Deferred`
 
@@ -15,14 +15,14 @@
 | 2 | Language Research & Design | ✅ Complete | 2.1–2.5 approved |
 | 3 | Language Specification | 🔨 In progress | 3.1–3.2 approved; **3.3–3.6 drafted (v0.1) with owner-review fixes applied (D-156…D-170), awaiting approval** — spec v0.1 pending owner sign-off |
 | 4 | Compiler Architecture & Infrastructure | ✅ Complete | 4.1–4.4 reviewed v0.1 (35 findings fixed Dec 2026; design only, no code yet) |
-| 5 | Core Compiler Implementation | ⬜ Not started | 0% |
+| 5 | Core Compiler Implementation | 🔨 In progress | 5.1 done (lexer+parser, tests green); 5.2–5.7 pending |
 | 6 | WordPress Integration | ⬜ Not started | 0% |
 | 7 | Security & Performance Engineering | ⬜ Not started | 0% |
 | 8 | Frontend & Advanced Development | ⬜ Not started | 0% |
 | 9 | Developer Experience & Tooling | ⬜ Not started | 0% |
 | 10 | Validation, Release & Ecosystem | ⬜ Not started | 0% |
 
-**Overall progress: 11 / 50 minor milestones complete (2.1–2.5, 3.1–3.2, 4.1–4.4 reviewed); 3.3–3.6 drafted with review fixes applied, awaiting owner approval**
+**Overall progress: 12 / 50 minor milestones complete (2.1–2.5, 3.1–3.2, 4.1–4.4 reviewed, 5.1 implemented); 3.3–3.6 drafted with review fixes applied, awaiting owner approval**
 
 ---
 
@@ -102,13 +102,13 @@
 
 ---
 
-## Phase 5 — Core Compiler Implementation ⬜
+## Phase 5 — Core Compiler Implementation 🔨
 
 **Deliverable:** Working compiler producing runnable PHP
 
 | ID | Milestone | Status | Notes |
 |----|-----------|--------|-------|
-| 5.1 | Lexer and Parser | ⬜ Not started | |
+| 5.1 | Lexer and Parser | ✅ **Complete** | Rust workspace `compiler/` (`wpx-ast`, `wpx-diagnostics`, `wpx-lexer`, `wpx-parser`): lexer per 3.1 §§3–4 (newline suppression, `unsafe php` PHP-state scanner, literal/escape/identifier diagnostics E-WPX100–119 subset emitted at lex/parse), span-carrying AST mirroring §5, hand-written recursive-descent parser (§5 productions, §6 precedence, LL(2) brace/record disambiguation, token-after-colon model metadata, template attribute scan, bounded recovery). L0/L1 tests: 4 lexer + 45 parser (3.1 §7.1 valid examples, §7.2 failure-matrix codes, precedence) — `cargo test` green. `cargo fmt`/`clippy` components not installed on this Linux host (not run). |
 | 5.2 | AST and Semantic Analysis | ⬜ Not started | |
 | 5.3 | Type Checking | ⬜ Not started | |
 | 5.4 | WPIR Implementation | ⬜ Not started | |
@@ -268,3 +268,4 @@ These must be resolved before or during the listed phase.
 | Dec 2026 | **4.4 Testing Infrastructure v0.1 drafted** — D-152…D-155: layers L0–L4, corpus fixtures, coverage obligations, harness skeleton. **Phase 4 documents complete as drafts (all in review; no code yet)** |
 | Dec 9 2026 | **Phase 3 review fixes applied (owner: "I wouldn't approve any of them yet")** — 3.1 → **v0.3** (block `permission` production, D-158). 3.2 → **Appendix B errata** (transaction `\Error`/`\Exception` split, envelope `total`, status map, non-fatal hooks, WP action mapping, `get_url_params`, block permission, bool output, Query descriptor). 3.3 → D-156/D-157 (`EndpointOut`, nullable `create`, `post_meta` E-WPX268, `total`, no `bool` output). 3.4 → D-158/D-159/D-160 (block permission, IDOR boundary, non-dying CSRF). 3.5 → D-161…D-168 (`Query` helper + SQL, status map, transaction split, nullability/IS NULL, `save()` hazard/uninstall, WP actions, non-fatal hooks, identifier mangling, `unsafe php` verbatim names). 3.6 → D-169/D-170 (**matrix 8.3–8.5 × WP ≥ 6.5**, E-WPX267 error/warning split, floor raises majors, WP 7.2 facts, multisite refusal, always-on `Requires Plugins:`). **Verification:** `tools/verify-symbols.ps1` → 65/65 on PHP 8.3.37 + WP 7.2; four 3.1/3.2 citations spot-checked (4/4: 3 into 3.2, 1 into 3.1). 3.3–3.6 remain **in review, awaiting owner approval** |
 | Dec 9 2026 | **Phase 4 review completed (owner-authorized)** — 4.1–4.4 audited against Phase 3 (3.1 v0.3, 3.2 Appendix B, 3.3–3.6 fixes D-156…D-170): **35 findings fixed** (4.1:9, 4.2:7, 4.3:10, 4.4:9 — incl. `BlockDecl.permission` D-158, full `EndpointDecl` shape, D-162 transaction split, D-165 registration grouping, E-WPX267 severity split, build-summary determinism exception, severity-aware coverage incl. E-WPX236/267/268, Appendix B fixtures, pair-restricted test matrix). Statuses → ✅ Reviewed complete; **Phase 5 starting** (5.1 Lexer and Parser next; Rust toolchain not yet installed in the Windows session — verified `cargo`/`rustc` absent) |
+| Dec 9 2026 | **Phase 5.1 Lexer and Parser implemented (Linux continuation)** — Rust toolchain installed on host (`cargo`/`rustc` 1.100.0, Fedora); workspace `compiler/` scaffolded per 4.1 §7: `wpx-ast` (span-carrying AST mirroring 3.1 §5), `wpx-diagnostics` (4.3 record), `wpx-lexer` (3.1 §§3–4: hard/contextual keywords, literals/escapes, newline suppression §3.7, `unsafe php` PHP-state scanner §4 incl. heredoc/backtick/interpolation/`?>` rules, E-WPX101–112/117–119 lex diagnostics), `wpx-parser` (recursive descent: files/plugin/header/imports, fn/class/model/postType/endpoint/hook/filter/admin_page/block (incl. v0.3 block `permission`), statements, expressions §6 precedence + `?`/`??`/`match`/records/blocks, types incl. `decimal(p,s)`/`T??`, fixed template grammar §5.9, assignment parse-then-check, model metadata token-after-colon, bounded recovery, E-WPX100/108/109/114/115/116 parse diagnostics). Tests: 4 lexer (suppression, keywords, `>>`) + 45 parser conformance (3.1 §7.1 valid examples 7.1.1–7.1.15, §7.2 failure matrix) — `cargo test` green (49 passed). Not run: `cargo fmt`/`clippy` (components not installed on host). Next: 5.2. |

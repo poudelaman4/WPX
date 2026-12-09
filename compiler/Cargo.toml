@@ -1,0 +1,11 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/wpx-ast",
+    "crates/wpx-diagnostics",
+    "crates/wpx-lexer",
+    "crates/wpx-parser",
+]
+
+[workspace.package]
+edition = "2021"
