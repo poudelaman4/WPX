@@ -367,7 +367,7 @@ impl Parser {
 
     fn is_top_decl_start(&self) -> bool {
         matches!(self.cur_ref(),
-            TokenKind::Keyword(Keyword::Pub) | TokenKind::Keyword(Keyword::Fn) | TokenKind::Keyword(Keyword::Class) | TokenKind::Keyword(Keyword::Model) | TokenKind::Keyword(Keyword::Endpoint))
+            TokenKind::Keyword(Keyword::Pub) | TokenKind::Keyword(Keyword::Fn) | TokenKind::Keyword(Keyword::Class) | TokenKind::Keyword(Keyword::Model) | TokenKind::Keyword(Keyword::Endpoint) | TokenKind::Keyword(Keyword::Const) | TokenKind::Keyword(Keyword::Let))
             || matches!(self.cur_ref(), TokenKind::Ident(s) if matches!(s.as_str(), "postType" | "hook" | "filter" | "admin_page" | "block"))
     }
 
@@ -386,6 +386,22 @@ impl Parser {
     fn parse_top_decl(&mut self, _in_class: bool) -> TopDecl {
         let public = self.eat_kind(&TokenKind::Keyword(Keyword::Pub));
         match self.cur_ref().clone() {
+            TokenKind::Keyword(Keyword::Const) | TokenKind::Keyword(Keyword::Let) => {
+                let start = self.cur_span();
+                let is_const = matches!(self.cur_ref(), TokenKind::Keyword(Keyword::Const));
+                self.pos += 1;
+                let name = if !is_const && matches!(self.cur_ref(), TokenKind::Keyword(Keyword::Underscore)) {
+                    let sp = self.cur_span();
+                    self.pos += 1;
+                    Ident::new("_", sp)
+                } else {
+                    self.expect_ident()
+                };
+                let ty = if self.eat_kind(&TokenKind::Colon) { Some(self.parse_type()) } else { None };
+                self.expect_kind(&TokenKind::Eq, "`=`");
+                let value = self.parse_expr();
+                TopDecl::ModuleBinding(ModuleBinding { public, is_const, name, ty, value, span: Span::merge(start, self.prev_span()) })
+            }
             TokenKind::Keyword(Keyword::Fn) => TopDecl::Fn(self.parse_fn_decl(public)),
             TokenKind::Keyword(Keyword::Class) => TopDecl::Class(self.parse_class_decl(public)),
             TokenKind::Keyword(Keyword::Model) => TopDecl::Model(self.parse_model_decl(public)),

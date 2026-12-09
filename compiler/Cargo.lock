@@ -29,3 +29,12 @@ dependencies = [
  "wpx-diagnostics",
  "wpx-lexer",
 ]
+
+[[package]]
+name = "wpx-resolve"
+version = "0.1.0"
+dependencies = [
+ "wpx-ast",
+ "wpx-diagnostics",
+ "wpx-parser",
+]

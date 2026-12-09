@@ -279,7 +279,18 @@ pub struct Requirement {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+pub struct ModuleBinding {
+    pub public: bool,
+    pub is_const: bool,
+    pub name: Ident,
+    pub ty: Option<Type>,
+    pub value: Expr,
+    pub span: Span,
+}
+
+#[derive(Clone, Debug, PartialEq)]
 pub enum TopDecl {
+    ModuleBinding(ModuleBinding),
     Fn(FnDecl),
     Class(ClassDecl),
     Model(ModelDecl),
