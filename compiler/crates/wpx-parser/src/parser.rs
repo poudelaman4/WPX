@@ -8,6 +8,8 @@ pub struct Parser {
     pos: usize,
     file_id: u32,
     diags: Vec<Diagnostic>,
+    capped: bool,
+    parse_count: usize,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -19,7 +21,7 @@ enum BraceCtx {
 impl Parser {
     pub fn parse(source: &str, file_id: u32) -> Result<CompilationUnit, Vec<Diagnostic>> {
         let lexed = Lexer::lex(source, file_id);
-        let mut p = Parser { tokens: lexed.tokens, pos: 0, file_id, diags: lexed.diagnostics };
+        let mut p = Parser { tokens: lexed.tokens, pos: 0, file_id, diags: lexed.diagnostics, capped: false, parse_count: 0 };
         let unit = p.parse_compilation_unit();
         if p.diags.is_empty() { Ok(unit) } else { Err(p.diags) }
     }
@@ -43,7 +45,13 @@ impl Parser {
         if self.cur_ref() == kind { self.pos += 1; true } else { false }
     }
     fn error(&mut self, code: &str, msg: &str, span: Span, hint: Option<&str>) {
-        if self.diags.len() >= 50 { return; }
+        if self.capped { return; }
+        if self.parse_count >= 50 {
+            self.diags.push(Diagnostic::error("E-WPX100", "too many errors; file abandoned".to_string(), span, None, Phase::Parse));
+            self.capped = true;
+            return;
+        }
+        self.parse_count += 1;
         self.diags.push(Diagnostic::error(code, msg.to_string(), span, hint.map(|h| h.to_string()), Phase::Parse));
     }
     fn error_cur(&mut self, code: &str, msg: &str, hint: Option<&str>) {

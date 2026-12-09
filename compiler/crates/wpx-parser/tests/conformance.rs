@@ -400,3 +400,18 @@ fn invalid_named_constraint_arg() {
 fn precedence_chain_parses() {
     ok(&wrap_fn("return a + b * c == d && e ?? f"));
 }
+
+#[test]
+fn too_many_errors_final_diagnostic() {
+    let src = format!("fn f() {{\n{}}}\n", "let x = 1 let y = 2\n".repeat(60));
+    let cs = codes(&src);
+    assert_eq!(cs.len(), 51, "expected 50 diagnostics + final cap diagnostic, got {}: {:?}", cs.len(), cs);
+    assert!(cs[..50].iter().all(|c| c == "E-WPX109"), "first 50 should be E-WPX109: {:?}", cs);
+    assert_eq!(cs[50], "E-WPX100");
+    match Parser::parse(&src, 1) {
+        Ok(_) => panic!("expected Err"),
+        Err(ds) => {
+            assert!(ds.last().map(|d| d.message.contains("too many errors")).unwrap_or(false), "final diag: {:?}", ds.last());
+        }
+    }
+}

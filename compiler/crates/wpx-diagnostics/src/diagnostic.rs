@@ -39,4 +39,15 @@ impl Diagnostic {
             phase,
         }
     }
+
+    pub fn warning(code: &str, message: String, span: Span, hint: Option<String>, phase: Phase) -> Self {
+        Diagnostic {
+            severity: Severity::Warning,
+            code: code.to_string(),
+            message,
+            spans: vec![span],
+            hint,
+            phase,
+        }
+    }
 }

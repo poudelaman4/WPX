@@ -9,6 +9,7 @@ members = [
     "crates/wpx-check",
     "crates/wpx-wpir",
     "crates/wpx-gen-php",
+    "crates/wpx-driver",
 ]
 
 [workspace.package]

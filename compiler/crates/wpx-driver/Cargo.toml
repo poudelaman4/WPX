@@ -1,0 +1,12 @@
+[package]
+name = "wpx-driver"
+version = "0.1.0"
+edition.workspace = true
+
+[dependencies]
+wpx-ast = { path = "../wpx-ast" }
+wpx-check = { path = "../wpx-check" }
+wpx-diagnostics = { path = "../wpx-diagnostics" }
+wpx-gen-php = { path = "../wpx-gen-php" }
+wpx-resolve = { path = "../wpx-resolve" }
+wpx-wpir = { path = "../wpx-wpir" }

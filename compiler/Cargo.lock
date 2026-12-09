@@ -23,6 +23,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "wpx-driver"
+version = "0.1.0"
+dependencies = [
+ "wpx-ast",
+ "wpx-check",
+ "wpx-diagnostics",
+ "wpx-gen-php",
+ "wpx-resolve",
+ "wpx-wpir",
+]
+
+[[package]]
 name = "wpx-gen-php"
 version = "0.1.0"
 dependencies = [
