@@ -1,0 +1,5 @@
+model Alpha {
+    storage: table
+    table: "students"
+    id: int { primary }
+}

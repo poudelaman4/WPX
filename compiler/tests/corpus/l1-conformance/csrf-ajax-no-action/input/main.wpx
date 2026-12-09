@@ -1,0 +1,16 @@
+plugin Demo {
+    header {
+        name: "Demo"
+        slug: "demo"
+        version: "0.1.0"
+        requires: php ">=8.3", wordpress ">=6.5"
+        api: version "v1"
+    }
+
+endpoint POST "/x" {
+    permission: public
+    csrf: ajax
+    return "x"
+}
+
+}

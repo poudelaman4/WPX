@@ -1,0 +1,2 @@
+import "a.wpx"
+fn gb(): int { return 1 }

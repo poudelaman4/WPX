@@ -1,0 +1,5 @@
+model Beta {
+    storage: table
+    table: "students"
+    id: int { primary }
+}

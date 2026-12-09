@@ -1,0 +1,21 @@
+wpir-dump/v1
+(module package=app file=main.wpx file_id=1
+  (model name=Student pub=false storage=Table table=students post_type= span=f1:176-378
+    (modelfield name=id ty=int primary=true default=- auto=None validate=no)
+    (modelfield name=name ty=string primary=false default=- auto=None validate=no)
+    (modelfield name=email ty=email primary=false default=- auto=None validate=no)
+    (modelfield name=status ty=string primary=false default=- auto=None validate=no)
+    (modelfield name=balance ty=decimal(carried) primary=false default=- auto=None validate=no)
+    (modelfield name=bio_html ty=string primary=false default=- auto=None validate=no)
+    (modelfield name=created_at ty=datetime primary=false default=- auto=None validate=no)
+  )
+  (admin_page slug=students pub=false title=Students permission=capability(edit_posts) span=f1:380-816
+    (menu label=Students position=Some(20) icon=dashicons-groups)
+    (template (table row_var=student source=(query-plan ty=Query<Student,Student> span=f1:570-657 model=Student row_ty=Student order(created_at,desc) limit((lit ty=int span=f1:654-656 value=int(50)))) (element tag=td (output ctx=Text (field-get ty=string span=f1:704-716 field=name receiver=(ident ty=unknown span=f1:704-711 name=student)))) (element tag=td (output ctx=LinkUrl (field-get ty=email span=f1:741-754 field=email receiver=(ident ty=unknown span=f1:741-748 name=student)))) (element tag=td (output ctx=Raw (field-get ty=string span=f1:779-795 field=bio_html receiver=(ident ty=unknown span=f1:779-786 name=student))))))
+  )
+)
+(registrations
+  (group action=admin_menu priority=9
+    (admin_page package=app file=main.wpx decl=1 span=f1:380-816)
+  )
+)

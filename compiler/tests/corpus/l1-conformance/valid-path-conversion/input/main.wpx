@@ -1,0 +1,31 @@
+plugin Demo {
+    header {
+        name: "Demo"
+        slug: "demo"
+        version: "0.1.0"
+        requires: php ">=8.3", wordpress ">=6.5"
+        api: version "v1"
+    }
+
+model Student {
+    storage: table
+    table: "students"
+    id: int { primary }
+    name: string
+    email: email
+    status: string
+    balance: decimal
+    bio_html: string
+    created_at: datetime
+}
+
+endpoint GET "/students/{id}" {
+    permission: capability("edit_posts")
+    let student_id = int(id)
+    if student_id == null {
+        return failure("invalid_id", "Student id must be an integer.")
+    }
+    return Student.find_or_fail(student_id)?
+}
+
+}

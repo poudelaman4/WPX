@@ -1,0 +1,2 @@
+import "b.wpx"
+fn ga(): int { return 1 }

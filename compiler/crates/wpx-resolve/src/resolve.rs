@@ -447,6 +447,23 @@ pub fn resolve_project(app_package_id: &str, packages: &[PackageInput]) -> Resul
         }
     }
 
+    for key in &ctx.order.clone() {
+        let pkg = &ctx.packages[key.0];
+        if pkg.kind != PackageKind::Library {
+            continue;
+        }
+        let Some(fi) = ctx.file_idx(key) else { continue };
+        let mut found: Vec<(String, Span)> = Vec::new();
+        for d in decls_of(&ctx.parsed[fi].unit.clone()) {
+            collect_unsafe_decl(&d, &mut found);
+        }
+        for (raw, span) in found {
+            if LIBRARY_REGISTRATION_SITES.iter().any(|s| raw.contains(s)) {
+                ctx.diags.push(warn_diag("E-WPX258", "library unsafe php may register public surface (heuristic scan)".to_string(), span, None));
+            }
+        }
+    }
+
     let mut globals: HashMap<(String, String), Span> = HashMap::new();
     let mut add_global = |ctx_diags: &mut Vec<Diagnostic>, kind: &str, value: String, span: Span| {
         if value.is_empty() { return; }
@@ -556,5 +573,173 @@ fn symbol_name(d: &TopDecl) -> Option<&str> {
         TopDecl::Class(c) => Some(c.name.name.as_str()),
         TopDecl::Model(m) => Some(m.name.name.as_str()),
         _ => None,
+    }
+}
+
+const LIBRARY_REGISTRATION_SITES: &[&str] = &[
+    "register_rest_route",
+    "add_action",
+    "add_filter",
+    "register_post_type",
+    "register_block_type",
+    "add_menu_page",
+    "wp_schedule_event",
+];
+
+fn collect_unsafe_decl(d: &TopDecl, out: &mut Vec<(String, Span)>) {
+    match d {
+        TopDecl::ModuleBinding(b) => collect_unsafe_expr(&b.value, out),
+        TopDecl::Fn(f) => collect_unsafe_stmts(&f.body.statements, out),
+        TopDecl::Class(c) => {
+            for m in &c.members {
+                match m {
+                    ClassMember::Field { default: Some(e), .. } => collect_unsafe_expr(e, out),
+                    ClassMember::Fn(f) => collect_unsafe_stmts(&f.body.statements, out),
+                    _ => {}
+                }
+            }
+        }
+        TopDecl::Model(m) => {
+            for mm in &m.members {
+                if let ModelMember::Fn(f) = mm {
+                    collect_unsafe_stmts(&f.body.statements, out);
+                }
+            }
+        }
+        TopDecl::Endpoint(e) => {
+            for item in &e.items {
+                if let EndpointItem::Statement(s) = item {
+                    collect_unsafe_stmts(std::slice::from_ref(s), out);
+                }
+            }
+        }
+        TopDecl::Hook(h) => collect_unsafe_stmts(&h.body.statements, out),
+        TopDecl::Filter(f) => collect_unsafe_stmts(&f.body.statements, out),
+        TopDecl::AdminPage(a) => {
+            for item in &a.items {
+                if let AdminItem::Content { items, .. } = item {
+                    collect_unsafe_template(items, out);
+                }
+            }
+        }
+        TopDecl::Block(b) => {
+            for item in &b.items {
+                if let BlockItem::Render { body, .. } = item {
+                    collect_unsafe_stmts(&body.statements, out);
+                }
+            }
+        }
+        TopDecl::PostType(_) => {}
+    }
+}
+
+fn collect_unsafe_stmts(stmts: &[Statement], out: &mut Vec<(String, Span)>) {
+    for s in stmts {
+        match s {
+            Statement::UnsafePhp { raw, span } => out.push((raw.clone(), *span)),
+            Statement::Let { value, .. } | Statement::Const { value, .. } => collect_unsafe_expr(value, out),
+            Statement::Assign { target, value, .. } => {
+                collect_unsafe_expr(target, out);
+                collect_unsafe_expr(value, out);
+            }
+            Statement::Return { value, .. } => {
+                if let Some(v) = value {
+                    collect_unsafe_expr(v, out);
+                }
+            }
+            Statement::If { condition, then_block, else_ifs, else_block, .. } => {
+                collect_unsafe_expr(condition, out);
+                collect_unsafe_stmts(&then_block.statements, out);
+                for (c, b) in else_ifs {
+                    collect_unsafe_expr(c, out);
+                    collect_unsafe_stmts(&b.statements, out);
+                }
+                if let Some(b) = else_block {
+                    collect_unsafe_stmts(&b.statements, out);
+                }
+            }
+            Statement::For { iterable, body, .. } => {
+                collect_unsafe_expr(iterable, out);
+                collect_unsafe_stmts(&body.statements, out);
+            }
+            Statement::While { condition, body, .. } => {
+                collect_unsafe_expr(condition, out);
+                collect_unsafe_stmts(&body.statements, out);
+            }
+            Statement::Transaction { body, .. } => collect_unsafe_stmts(&body.statements, out),
+            Statement::Expr { expr, .. } => collect_unsafe_expr(expr, out),
+            Statement::Break { .. } | Statement::Continue { .. } => {}
+        }
+    }
+}
+
+fn collect_unsafe_expr(e: &Expr, out: &mut Vec<(String, Span)>) {
+    match e {
+        Expr::Block(b) => collect_unsafe_stmts(&b.statements, out),
+        Expr::Match { subject, arms, .. } => {
+            collect_unsafe_expr(subject, out);
+            for a in arms {
+                collect_unsafe_expr(&a.value, out);
+            }
+        }
+        Expr::Template { items, .. } => collect_unsafe_template(items, out),
+        Expr::Unary { expr, .. } => collect_unsafe_expr(expr, out),
+        Expr::Binary { lhs, rhs, .. } | Expr::Coalesce { lhs, rhs, .. } => {
+            collect_unsafe_expr(lhs, out);
+            collect_unsafe_expr(rhs, out);
+        }
+        Expr::Member { target, .. } => collect_unsafe_expr(target, out),
+        Expr::Index { target, index, .. } => {
+            collect_unsafe_expr(target, out);
+            collect_unsafe_expr(index, out);
+        }
+        Expr::Call { target, args, .. } => {
+            collect_unsafe_expr(target, out);
+            for a in args {
+                collect_unsafe_expr(a, out);
+            }
+        }
+        Expr::Try { expr, .. } => collect_unsafe_expr(expr, out),
+        Expr::List { items, .. } => {
+            for it in items {
+                collect_unsafe_expr(it, out);
+            }
+        }
+        Expr::Record { entries, .. } => {
+            for en in entries {
+                collect_unsafe_expr(&en.value, out);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn collect_unsafe_template(items: &[TemplateItem], out: &mut Vec<(String, Span)>) {
+    for item in items {
+        match item {
+            TemplateItem::UnsafePhp { raw, span } => out.push((raw.clone(), *span)),
+            TemplateItem::Output(e) => collect_unsafe_expr(e, out),
+            TemplateItem::Element { args, body, .. } => {
+                match args {
+                    ElementArgs::Attrs(attrs) => {
+                        for a in attrs {
+                            collect_unsafe_expr(&a.value, out);
+                        }
+                    }
+                    ElementArgs::Expr(ex) => collect_unsafe_expr(ex, out),
+                    ElementArgs::None => {}
+                }
+                if let Some(b) = body {
+                    collect_unsafe_template(b, out);
+                }
+            }
+            TemplateItem::TableOf { query, .. } => collect_unsafe_expr(query, out),
+            TemplateItem::Columns { items: citems, .. } => collect_unsafe_template(citems, out),
+            TemplateItem::Return { value, .. } => {
+                if let Some(v) = value {
+                    collect_unsafe_expr(v, out);
+                }
+            }
+        }
     }
 }

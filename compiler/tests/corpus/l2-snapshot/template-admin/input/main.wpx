@@ -1,0 +1,39 @@
+plugin Demo {
+    header {
+        name: "Demo"
+        slug: "demo"
+        version: "0.1.0"
+        requires: php ">=8.3", wordpress ">=6.5"
+        api: version "v1"
+    }
+
+model Student {
+    storage: table
+    table: "students"
+    id: int { primary }
+    name: string
+    email: email
+    status: string
+    balance: decimal
+    bio_html: string
+    created_at: datetime
+}
+
+admin_page "students" {
+    title: "Students"
+    permission: capability("edit_posts")
+    menu { label: "Students", position: 20, icon: "dashicons-groups" }
+
+    content {
+        table of Student.all()
+            .order(Student.created_at, Order.desc)
+            .limit(50) as student
+        columns {
+            td { student.name }
+            td { link(student.email) }
+            td { raw(student.bio_html) }
+        }
+    }
+}
+
+}

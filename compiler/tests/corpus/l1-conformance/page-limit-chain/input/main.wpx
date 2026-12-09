@@ -1,0 +1,12 @@
+plugin Demo {
+    header {
+        name: "Demo"
+        slug: "demo"
+        version: "0.1.0"
+        requires: php ">=8.3", wordpress ">=6.5"
+        api: version "v1"
+    }
+fn f(): int {
+ return Student.all().page(1, 10).limit(5)
+}
+}

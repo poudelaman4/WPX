@@ -1,0 +1,52 @@
+plugin Demo {
+    header {
+        name: "Demo"
+        slug: "demo"
+        version: "0.1.0"
+        requires: php ">=8.3", wordpress ">=6.5"
+        api: version "v1"
+    }
+
+model Student {
+    storage: table
+    table: "students"
+    id: int { primary }
+    balance: decimal
+}
+
+model Course {
+    storage: table
+    table: "courses"
+    id: int { primary }
+    fee: decimal
+}
+
+model Enrollment {
+    storage: table
+    table: "enrollments"
+    id: int { primary }
+    student: int
+    course: int
+}
+
+fn enroll(student_id: int, course_id: int): Result<Enrollment> {
+    transaction {
+        let student = Student.lock(student_id)?
+        let course = Course.find_or_fail(course_id)?
+
+        if student.balance < course.fee {
+            return failure("insufficient_balance", "Insufficient balance.")
+        }
+
+        student.balance = student.balance - course.fee
+        student.save()?
+        Enrollment.create({
+            student: student.id,
+            course: course.id,
+        })?
+    }
+
+    return success(Enrollment.find_or_fail(student_id)?)
+}
+
+}

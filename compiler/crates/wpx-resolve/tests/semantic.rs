@@ -704,3 +704,11 @@ endpoint GET "/x" {
 "#);
     assert_has(app1(main), "E-WPX221");
 }
+
+#[test]
+fn warning_library_unsafe_registration_scan() {
+    let lib = "pub fn helper(): int {\n    unsafe php {\n        register_rest_route('x', '/y');\n        return 1;\n    }\n}\n";
+    let main_decl = format!("import {{ helper }} from \"acme/core\"\n{}", app_main("fn f(): int { return helper() }\n"));
+    let res = run(vec![app_pkg(&[("main.wpx", &main_decl)]), pkg("acme/core", PackageKind::Library, "lib.wpx", &[("lib.wpx", lib)])]).expect("warnings ok");
+    assert!(res.diagnostics.iter().any(|d| d.code == "E-WPX258"), "expected E258 warning, got {:?}", res.diagnostics.iter().map(|d| &d.code).collect::<Vec<_>>());
+}

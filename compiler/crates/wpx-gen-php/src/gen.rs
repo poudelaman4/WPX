@@ -1774,7 +1774,13 @@ impl Gen {
         lines.push(format!("{}if ({}[0] === 'commit') {{ $wpdb->query(\"COMMIT\"); }} else {{", indent, outcome));
         lines.push(format!("{}    $wpdb->query(\"ROLLBACK\");", indent));
         lines.push(format!("{}    if ({}[0] === 'rollback-rethrow') {{ throw {}[1]; }}", indent, outcome, outcome));
-        lines.push(format!("{}    return {}[1];", indent, outcome));
+        if ctx.in_endpoint {
+            lines.push(format!("{}    $__wpx_txn_r = {}[1];", indent, outcome));
+            lines.push(format!("{}    if ($__wpx_txn_r instanceof \\{}\\WPX\\Result) {{ return $__wpx_txn_r->is_ok() ? \\{}\\WPX\\Util::serialize($__wpx_txn_r->value()) : {}; }}", indent, self.root_ns, self.root_ns, result_to_wp_error("$__wpx_txn_r")));
+            lines.push(format!("{}    return \\{}\\WPX\\Util::serialize($__wpx_txn_r);", indent, self.root_ns));
+        } else {
+            lines.push(format!("{}    return {}[1];", indent, outcome));
+        }
         lines.push(format!("{}}}", indent));
         lines
     }

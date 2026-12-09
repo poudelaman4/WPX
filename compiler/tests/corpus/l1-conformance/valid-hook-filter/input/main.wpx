@@ -1,0 +1,38 @@
+plugin Demo {
+    header {
+        name: "Demo"
+        slug: "demo"
+        version: "0.1.0"
+        requires: php ">=8.3", wordpress ">=6.5"
+        api: version "v1"
+    }
+
+model Student {
+    storage: table
+    table: "students"
+    id: int { primary }
+    name: string
+    email: email
+    status: string
+    balance: decimal
+    bio_html: string
+    created_at: datetime
+}
+
+hook save_post(post_id: int) {
+    if get_post_type(post_id) == "student" {
+        match Student.refresh(post_id) {
+            success(_) => {},
+            failure(e) => { error_log(e.message) },
+        }
+    }
+}
+
+filter the_title(title: string, post_id: int): string {
+    if get_post_type(post_id) != "student" {
+        return title
+    }
+    return title + " (Student)"
+}
+
+}

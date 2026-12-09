@@ -1,0 +1,30 @@
+plugin Demo {
+    header {
+        name: "Demo"
+        slug: "demo"
+        version: "0.1.0"
+        requires: php ">=8.3", wordpress ">=6.5"
+        api: version "v1"
+    }
+
+postType "post" {
+    label: "Posts"
+    public: true
+    show_ui: true
+    supports: ["title"]
+    show_in_rest: true
+    rest_base: "posts"
+}
+
+model PostModel {
+    storage: post_meta
+    post_type: "post"
+    status: string
+}
+
+fn f(): int {
+    let q = PostModel.all()
+    return 1
+}
+
+}

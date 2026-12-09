@@ -35,7 +35,7 @@ WPX lets developers write less repetitive code, build more securely, and retain 
   - 4.2 WPIR — **v0.1 reviewed** (D-143…D-146; `Query` runtime descriptor, block `permission`, D-165 registration grouping; 7 findings fixed)
   - 4.3 Compiler Infrastructure — **v0.1 reviewed** (D-147…D-151; E-WPX267 severity split, determinism exception, exit-code fix; 10 findings fixed)
   - 4.4 Testing Infrastructure — **v0.1 reviewed** (D-152…D-155; severity-aware coverage incl. E-WPX236/267/268, Appendix B fixtures; 9 findings fixed)
-- 🔨 **Current: Phase 5 — Core Compiler Implementation (5.1–5.6 complete in `compiler/` — Rust workspace, 180 tests green; 5.7 Compiler Testing next — final Phase 5 milestone)**
+- ✅ **Phase 5 — Core Compiler Implementation complete (5.1–5.7 in `compiler/` — Rust workspace, 184 tests green; next: Phase 6 WordPress Integration)**
 - ⏳ Phase 3 (3.3–3.6) fixes applied — owner approval still pending (Phase 4 design consumed them as drafted)
 
 ## Key Principles

@@ -378,6 +378,7 @@ $checks = [
     Decimal::lt('2', '10') === true,
 ];
 echo \implode(',', \array_map(static fn($c) => $c ? '1' : '0', $checks));
+try {{ Decimal::div('1', '0', 2); echo ',no-throw'; }} catch (\DivisionByZeroError $e) {{ echo \str_starts_with($e->getMessage(), 'WPX236') ? ',throw-ok' : ',throw-bad'; }}
 "#,
         dec_path.display().to_string().replace('\\', "\\\\").replace('\'', "\\'")
     );
@@ -387,7 +388,7 @@ echo \implode(',', \array_map(static fn($c) => $c ? '1' : '0', $checks));
         Ok(out) => {
             let stdout = String::from_utf8_lossy(&out.stdout).to_string();
             assert!(out.status.success(), "decimal runtime failed: {} {}", stdout, String::from_utf8_lossy(&out.stderr));
-            assert_eq!(stdout.trim(), "1,1,1,1,1,1,1,1");
+            assert_eq!(stdout.trim(), "1,1,1,1,1,1,1,1,throw-ok");
         }
         Err(_) => {}
     }

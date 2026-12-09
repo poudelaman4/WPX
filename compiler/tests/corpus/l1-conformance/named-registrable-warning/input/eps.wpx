@@ -1,0 +1,6 @@
+endpoint GET "/x" {
+    permission: public
+    return "x"
+}
+
+fn f(): int { return 1 }

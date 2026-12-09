@@ -108,6 +108,7 @@ struct Checker<'a> {
     loop_depth: usize,
     in_template: bool,
     self_bound: bool,
+    cur_return_present: bool,
 }
 
 pub fn check_file(
@@ -128,6 +129,7 @@ pub fn check_file(
         loop_depth: 0,
         in_template: false,
         self_bound: false,
+        cur_return_present: false,
     };
     match unit {
         CompilationUnit::App(a) => {
@@ -233,7 +235,7 @@ impl<'a> Checker<'a> {
             TopDecl::Fn(f) => {
                 let returns_result = type_is_result(f.return_type.as_ref());
                 let requires_return = f.return_type.as_ref().map(|t| !type_is_void(t)).unwrap_or(false);
-                self.walk_params_body(&f.params, &f.body, FnCtx::Function { returns_result }, false, requires_return, f.span);
+                self.walk_params_body(&f.params, &f.body, FnCtx::Function { returns_result }, false, requires_return, f.return_type.is_some(), f.span);
             }
             TopDecl::Class(c) => {
                 self.push_scope();
@@ -247,7 +249,7 @@ impl<'a> Checker<'a> {
                         ClassMember::Fn(f) => {
                             let rr = type_is_result(f.return_type.as_ref());
                             let req = f.return_type.as_ref().map(|t| !type_is_void(t)).unwrap_or(false);
-                            self.walk_params_body(&f.params, &f.body, FnCtx::Method { returns_result: rr }, true, req, f.span);
+                            self.walk_params_body(&f.params, &f.body, FnCtx::Method { returns_result: rr }, true, req, f.return_type.is_some(), f.span);
                         }
                     }
                 }
@@ -263,7 +265,7 @@ impl<'a> Checker<'a> {
                     if let ModelMember::Fn(f) = mm {
                         let rr = type_is_result(f.return_type.as_ref());
                         let req = f.return_type.as_ref().map(|t| !type_is_void(t)).unwrap_or(false);
-                        self.walk_params_body(&f.params, &f.body, FnCtx::Method { returns_result: rr }, true, req, f.span);
+                        self.walk_params_body(&f.params, &f.body, FnCtx::Method { returns_result: rr }, true, req, f.return_type.is_some(), f.span);
                     }
                 }
                 self.self_bound = saved;
@@ -272,14 +274,29 @@ impl<'a> Checker<'a> {
             TopDecl::PostType(_) => {}
             TopDecl::Endpoint(e) => self.walk_endpoint(e),
             TopDecl::Hook(h) => {
-                self.walk_params_body(&h.params, &h.body, FnCtx::Hook, false, false, h.span);
+                self.walk_params_body(&h.params, &h.body, FnCtx::Hook, false, false, false, h.span);
             }
             TopDecl::Filter(f) => {
                 let rr = type_is_result(Some(&f.return_type));
-                self.walk_params_body(&f.params, &f.body, FnCtx::Filter, false, true, f.span);
+                self.walk_params_body(&f.params, &f.body, FnCtx::Filter, false, true, true, f.span);
                 let _ = rr;
             }
             TopDecl::AdminPage(a) => {
+                let mut adm_perm: Option<&Permission> = None;
+                let mut adm_perm_span = a.span;
+                for item in &a.items {
+                    if let AdminItem::Permission { permission, span } = item {
+                        adm_perm = Some(permission);
+                        adm_perm_span = *span;
+                    }
+                }
+                match adm_perm {
+                    None => self.err("E-WPX201", "admin page has no permission", a.span, Some("declare permission: capability(\"...\")")),
+                    Some(p) => match &p.kind {
+                        PermissionKind::Public => self.err("E-WPX266", "admin page cannot be public", adm_perm_span, None),
+                        PermissionKind::Capability(cap) => self.check_capability(cap, p.span),
+                    },
+                }
                 for item in &a.items {
                     if let AdminItem::Content { items, .. } = item {
                         self.push_scope();
@@ -299,6 +316,13 @@ impl<'a> Checker<'a> {
                 if !has_perm {
                     self.err("E-WPX201", "block has no permission", b.span, Some("declare permission: public or permission: capability(\"...\")"));
                 }
+                for i in &b.items {
+                    if let BlockItem::Permission { permission, .. } = i {
+                        if let PermissionKind::Capability(cap) = &permission.kind {
+                            self.check_capability(cap, permission.span);
+                        }
+                    }
+                }
                 for item in &b.items {
                     if let BlockItem::Render { attributes_param, body, span } = item {
                         self.push_scope();
@@ -317,7 +341,7 @@ impl<'a> Checker<'a> {
         }
     }
 
-    fn walk_params_body(&mut self, params: &[Param], body: &Block, ctx: FnCtx, self_is_bound: bool, requires_return: bool, span: Span) {
+    fn walk_params_body(&mut self, params: &[Param], body: &Block, ctx: FnCtx, self_is_bound: bool, requires_return: bool, return_present: bool, span: Span) {
         self.push_scope();
         for p in params {
             self.declare(&p.name.name.clone(), true, p.name.span);
@@ -326,10 +350,12 @@ impl<'a> Checker<'a> {
         let saved_self = self.self_bound;
         let saved_loan = self.loop_depth;
         let saved_txn = self.in_transaction;
+        let saved_rp = self.cur_return_present;
         self.ctx = ctx;
         self.self_bound = self_is_bound;
         self.loop_depth = 0;
         self.in_transaction = false;
+        self.cur_return_present = return_present;
         for s in &body.statements {
             self.walk_stmt(s);
         }
@@ -340,6 +366,7 @@ impl<'a> Checker<'a> {
         self.self_bound = saved_self;
         self.loop_depth = saved_loan;
         self.in_transaction = saved_txn;
+        self.cur_return_present = saved_rp;
         self.pop_scope();
     }
 
@@ -453,6 +480,12 @@ impl<'a> Checker<'a> {
         }
     }
 
+    fn check_capability(&mut self, cap: &str, span: Span) {
+        if !KNOWN_CAPABILITIES.contains(&cap) {
+            self.warn("E-WPX210", &format!("unknown capability \"{}\"; plugins may grant it at runtime", cap), span, None);
+        }
+    }
+
     fn walk_endpoint(&mut self, e: &EndpointDecl) {
         let mut has_perm = false;
         let mut has_csrf = false;
@@ -461,17 +494,52 @@ impl<'a> Checker<'a> {
         let mut sanitize_entries: Vec<&SanitizeEntry> = Vec::new();
         let mut validate_entries: Vec<&ValidateEntry> = Vec::new();
         let mut has_validate = false;
+        let mut perm_count = 0usize;
+        let mut csrf_count = 0usize;
+        let mut paginate_count = 0usize;
+        let mut params_count = 0usize;
+        let mut csrf_decl: Option<(CsrfKind, Span)> = None;
+        let mut action_span: Option<Span> = None;
         for item in &e.items {
             match item {
-                EndpointItem::Permission { .. } => has_perm = true,
-                EndpointItem::Csrf { .. } => has_csrf = true,
+                EndpointItem::Permission { permission, span } => {
+                    perm_count += 1;
+                    if perm_count > 1 {
+                        self.err("E-WPX266", "duplicate permission entry", *span, None);
+                    }
+                    has_perm = true;
+                    if let PermissionKind::Capability(cap) = &permission.kind {
+                        self.check_capability(cap, permission.span);
+                    }
+                }
+                EndpointItem::Csrf { kind, span } => {
+                    csrf_count += 1;
+                    if csrf_count > 1 {
+                        self.err("E-WPX266", "duplicate csrf entry", *span, None);
+                    }
+                    has_csrf = true;
+                    csrf_decl = Some((*kind, *span));
+                }
+                EndpointItem::Action { span, .. } => {
+                    action_span = Some(*span);
+                }
                 EndpointItem::Paginate { default, max, span } => {
+                    paginate_count += 1;
+                    if paginate_count > 1 {
+                        self.err("E-WPX266", "duplicate paginate entry", *span, None);
+                    }
                     paginate = Some((*default, *max, *span));
                     if *default < 1 || *max < 1 || default > max {
                         self.err("E-WPX228", "invalid paginate bounds", *span, None);
                     }
                 }
-                EndpointItem::Params { params, .. } => params_items.push(params),
+                EndpointItem::Params { params, span } => {
+                    params_count += 1;
+                    if params_count > 1 {
+                        self.err("E-WPX266", "duplicate params entry", *span, None);
+                    }
+                    params_items.push(params);
+                }
                 EndpointItem::Sanitize { entries, .. } => sanitize_entries.extend(entries.iter()),
                 EndpointItem::Validate { entries, .. } => {
                     has_validate = true;
@@ -486,6 +554,21 @@ impl<'a> Checker<'a> {
         let mutating = matches!(e.method, HttpMethod::Post | HttpMethod::Put | HttpMethod::Patch | HttpMethod::Delete);
         if mutating && !has_csrf {
             self.err("E-WPX215", "mutating endpoint missing csrf", e.span, None);
+        }
+        if let Some((kind, cspan)) = csrf_decl {
+            match kind {
+                CsrfKind::Core => {
+                    if let Some(aspan) = action_span {
+                        self.err("E-WPX266", "csrf: core forbids an action entry", aspan, None);
+                    }
+                }
+                CsrfKind::Ajax | CsrfKind::Custom => {
+                    if action_span.is_none() {
+                        self.err("E-WPX266", "csrf ajax/custom requires an action entry", cspan, None);
+                    }
+                }
+                CsrfKind::Form => {}
+            }
         }
 
         let (path_params, path_diags) = extract_path_params(&e.path, e.span);
@@ -536,6 +619,11 @@ impl<'a> Checker<'a> {
             for en in &sanitize_entries {
                 if !seen.insert(en.name.name.as_str()) {
                     self.err("E-WPX239", "duplicate sanitize key", en.span, None);
+                }
+                for stage in &en.pipeline {
+                    if !matches!(stage.as_str(), "trim" | "strip_tags" | "lower" | "upper" | "text") {
+                        self.err("E-WPX263", &format!("unknown sanitizer stage `{}`", stage), en.span, None);
+                    }
                 }
             }
             let mut seen_v: HashSet<&str> = HashSet::new();
@@ -665,6 +753,12 @@ impl<'a> Checker<'a> {
             Statement::UnsafePhp { raw, span } => {
                 if (self.in_transaction || self.in_template) && raw_contains_return(raw) {
                     self.err("E-WPX256", "raw PHP return in owned flow", *span, None);
+                }
+                if self.cur_return_present && raw_contains_return(raw) {
+                    self.warn("E-WPX253", "raw PHP return crosses the declared return type (unchecked)", *span, None);
+                }
+                if raw_has_unqualified_class_ref(raw) {
+                    self.warn("E-WPX255", "unqualified class name in unsafe php", *span, None);
                 }
             }
             Statement::Transaction { body, span } => {
@@ -945,10 +1039,24 @@ impl<'a> Checker<'a> {
                         }
                     }
                 }
-                TemplateItem::Element { args, body, .. } => {
+                TemplateItem::Element { name, args, body, span } => {
+                    if name.name == "raw" {
+                        self.warn("E-WPX264", "raw() emits unescaped output", *span, None);
+                    }
+                    if matches!(name.name.as_str(), "script" | "style") {
+                        let has_output = body.as_ref().map(|b| !b.is_empty()).unwrap_or(false);
+                        if has_output {
+                            self.err("E-WPX265", "expression output in script/style has no context", *span, None);
+                        }
+                    }
                     match args {
                         ElementArgs::Attrs(attrs) => {
-                            for a in attrs { self.walk_expr(&a.value); }
+                            for a in attrs {
+                                if a.name.len() > 2 && a.name.to_ascii_lowercase().starts_with("on") {
+                                    self.err("E-WPX265", "expression in event-handler attribute has no context", a.span, None);
+                                }
+                                self.walk_expr(&a.value);
+                            }
                         }
                         ElementArgs::Expr(ex) => self.walk_expr(ex),
                         ElementArgs::None => {}
@@ -1201,6 +1309,56 @@ pub fn raw_contains_return(raw: &str) -> bool {
             if word == "return" {
                 return true;
             }
+            continue;
+        }
+        i += 1;
+    }
+    false
+}
+
+pub const KNOWN_CAPABILITIES: &[&str] = &[
+    "activate_plugin", "activate_plugins", "create_users", "delete_others_pages", "delete_others_posts",
+    "delete_pages", "delete_plugins", "delete_posts", "delete_private_pages", "delete_private_posts",
+    "delete_published_pages", "delete_published_posts", "delete_themes", "delete_user", "delete_users",
+    "edit_comment", "edit_css", "edit_dashboard", "edit_files", "edit_others_pages", "edit_others_posts",
+    "edit_pages", "edit_plugins", "edit_posts", "edit_private_pages", "edit_private_posts",
+    "edit_published_pages", "edit_published_posts", "edit_theme_options", "edit_themes", "edit_user",
+    "edit_users", "import", "install_plugins", "install_themes", "list_users", "manage_links",
+    "manage_options", "moderate_comments", "promote_user", "promote_users", "publish_pages",
+    "publish_posts", "read", "read_private_pages", "read_private_posts", "remove_user", "remove_users",
+    "switch_themes", "unfiltered_html", "update_core", "update_plugins", "update_themes", "upgrade_network",
+    "upload_files", "edit_comment", "approve_comments", "delete_comments", "edit_approved_comments",
+];
+
+pub fn raw_has_unqualified_class_ref(raw: &str) -> bool {
+    const BUILTINS: &[&str] = &[
+        "DateTimeImmutable", "DateTime", "DateTimeZone", "Exception", "Error", "Throwable",
+        "DivisionByZeroError", "TypeError", "RuntimeException", "stdClass", "WP_Error",
+        "WP_REST_Request", "WP_Post", "WP_Term", "WP_User",
+    ];
+    let chars: Vec<char> = raw.chars().collect();
+    let mut prev_word: Option<String> = None;
+    let mut i = 0;
+    while i < chars.len() {
+        let c = chars[i];
+        if c.is_ascii_alphabetic() || c == '_' {
+            let start = i;
+            while i < chars.len() && (chars[i].is_ascii_alphanumeric() || chars[i] == '_') {
+                i += 1;
+            }
+            let word: String = chars[start..i].iter().collect();
+            let capitalized = word.chars().next().map(|f| f.is_ascii_uppercase()).unwrap_or(false);
+            let prev_char = if start > 0 { Some(chars[start - 1]) } else { None };
+            let next_is_static = i + 1 < chars.len() && chars[i] == ':' && chars[i + 1] == ':';
+            if capitalized && prev_char != Some('\\') && !BUILTINS.contains(&word.as_str()) {
+                if prev_word.as_deref() == Some("new") {
+                    return true;
+                }
+                if next_is_static && prev_char.map(|p| !(p.is_ascii_alphanumeric() || p == '_' || p == '$')).unwrap_or(true) {
+                    return true;
+                }
+            }
+            prev_word = Some(word);
             continue;
         }
         i += 1;

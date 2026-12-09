@@ -1,0 +1,5 @@
+model Student {
+    storage: table
+    table: "students_a"
+    id: int { primary }
+}

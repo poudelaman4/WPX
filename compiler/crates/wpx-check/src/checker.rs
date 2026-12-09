@@ -456,6 +456,10 @@ impl Checker {
         self.diags.push(Diagnostic { severity: Severity::Error, code: code.to_string(), message: msg, spans: vec![span], hint: hint.map(|h| h.to_string()), phase: Phase::Check });
     }
 
+    fn warn(&mut self, code: &str, msg: String, span: Span, hint: Option<&str>) {
+        self.diags.push(Diagnostic { severity: Severity::Warning, code: code.to_string(), message: msg, spans: vec![span], hint: hint.map(|h| h.to_string()), phase: Phase::Check });
+    }
+
     fn convert_type(&mut self, t: &Type, pos: VoidPos) -> Ty {
         let base = self.convert_base(&t.base, pos, t.span);
         if t.nullable_count > 0 && !matches!(base, Ty::Null | Ty::Unknown) {
@@ -1941,6 +1945,7 @@ impl Checker {
         for a in args {
             self.check_expr(a, None);
         }
+        self.warn("E-WPX211", format!("unverified native symbol `{}`", name), id.span, None);
         Ty::Unknown
     }
 
@@ -2164,6 +2169,9 @@ impl Checker {
             return Ty::Result(Box::new(inst));
         }
         let arg = &args[0];
+        if expr_contains_input(arg) {
+            self.err("E-WPX212", "input() flowing directly into a model call".to_string(), arg.span(), Some("use validated()"));
+        }
         if let Expr::Record { entries, .. } = arg {
             let mut seen: HashSet<String> = HashSet::new();
             for en in entries {
@@ -2737,5 +2745,62 @@ pub fn ast_to_ty(t: &Type, visible: &HashSet<String>) -> Ty {
         Ty::Nullable(Box::new(base))
     } else {
         base
+    }
+}
+
+fn expr_contains_input(e: &Expr) -> bool {
+    match e {
+        Expr::Call { target, args, .. } => {
+            if matches!(&**target, Expr::Ident(i) if i.name == "input") {
+                return true;
+            }
+            expr_contains_input(target) || args.iter().any(expr_contains_input)
+        }
+        Expr::Unary { expr, .. } => expr_contains_input(expr),
+        Expr::Binary { lhs, rhs, .. } | Expr::Coalesce { lhs, rhs, .. } => expr_contains_input(lhs) || expr_contains_input(rhs),
+        Expr::Member { target, .. } => expr_contains_input(target),
+        Expr::Index { target, index, .. } => expr_contains_input(target) || expr_contains_input(index),
+        Expr::Try { expr, .. } => expr_contains_input(expr),
+        Expr::List { items, .. } => items.iter().any(expr_contains_input),
+        Expr::Record { entries, .. } => entries.iter().any(|en| expr_contains_input(&en.value)),
+        Expr::Match { subject, arms, .. } => {
+            expr_contains_input(subject) || arms.iter().any(|a| expr_contains_input(&a.value))
+        }
+        Expr::Template { items, .. } => items.iter().any(|it| match it {
+            TemplateItem::Output(e) => expr_contains_input(e),
+            TemplateItem::Element { args, body, .. } => {
+                let in_args = match args {
+                    ElementArgs::Attrs(attrs) => attrs.iter().any(|a| expr_contains_input(&a.value)),
+                    ElementArgs::Expr(ex) => expr_contains_input(ex),
+                    ElementArgs::None => false,
+                };
+                in_args || body.as_ref().map(|b| b.iter().any(|x| matches!(x, TemplateItem::Output(e) if expr_contains_input(e)))).unwrap_or(false)
+            }
+            TemplateItem::TableOf { query, .. } => expr_contains_input(query),
+            TemplateItem::Columns { items: citems, .. } => citems.iter().any(|x| matches!(x, TemplateItem::Output(e) if expr_contains_input(e))),
+            TemplateItem::Return { value, .. } => value.as_ref().map(expr_contains_input).unwrap_or(false),
+            TemplateItem::UnsafePhp { .. } => false,
+        }),
+        Expr::Block(b) => b.statements.iter().any(stmt_contains_input),
+        _ => false,
+    }
+}
+
+fn stmt_contains_input(s: &Statement) -> bool {
+    match s {
+        Statement::Let { value, .. } | Statement::Const { value, .. } => expr_contains_input(value),
+        Statement::Assign { target, value, .. } => expr_contains_input(target) || expr_contains_input(value),
+        Statement::Return { value, .. } => value.as_ref().map(expr_contains_input).unwrap_or(false),
+        Statement::If { condition, then_block, else_ifs, else_block, .. } => {
+            expr_contains_input(condition)
+                || then_block.statements.iter().any(stmt_contains_input)
+                || else_ifs.iter().any(|(c, b)| expr_contains_input(c) || b.statements.iter().any(stmt_contains_input))
+                || else_block.as_ref().map(|b| b.statements.iter().any(stmt_contains_input)).unwrap_or(false)
+        }
+        Statement::For { iterable, body, .. } => expr_contains_input(iterable) || body.statements.iter().any(stmt_contains_input),
+        Statement::While { condition, body, .. } => expr_contains_input(condition) || body.statements.iter().any(stmt_contains_input),
+        Statement::Transaction { body, .. } => body.statements.iter().any(stmt_contains_input),
+        Statement::Expr { expr, .. } => expr_contains_input(expr),
+        _ => false,
     }
 }

@@ -1,0 +1,21 @@
+wpir-dump/v1
+(module package=app file=main.wpx file_id=1
+  (model name=Student pub=false storage=Table table=students post_type= span=f1:176-378
+    (modelfield name=id ty=int primary=true default=- auto=None validate=no)
+    (modelfield name=name ty=string primary=false default=- auto=None validate=no)
+    (modelfield name=email ty=email primary=false default=- auto=None validate=no)
+    (modelfield name=status ty=string primary=false default=- auto=None validate=no)
+    (modelfield name=balance ty=decimal(carried) primary=false default=- auto=None validate=no)
+    (modelfield name=bio_html ty=string primary=false default=- auto=None validate=no)
+    (modelfield name=created_at ty=datetime primary=false default=- auto=None validate=no)
+  )
+  (endpoint method=GET path=/students span=f1:380-669 path_params=[] permission=capability(edit_posts) csrf=none paginate=Some((20, 50))
+    (boundary EndpointOut)
+    (return span=f1:485-667 (query-plan ty=Query<{id:int,name:string,email:email},Student> span=f1:492-667 model=Student row_ty={id:int,name:string,email:email} (pred compare status == (lit ty=string span=f1:524-532 value="active")) select=[id,name,email] order(created_at,desc) page((ident ty=int span=f1:652-656 name=page),(ident ty=int span=f1:658-666 name=per_page))))
+  )
+)
+(registrations
+  (group action=rest_api_init priority=0
+    (endpoint package=app file=main.wpx decl=1 span=f1:380-669)
+  )
+)
