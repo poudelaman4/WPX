@@ -7,6 +7,15 @@ name = "wpx-ast"
 version = "0.1.0"
 
 [[package]]
+name = "wpx-check"
+version = "0.1.0"
+dependencies = [
+ "wpx-ast",
+ "wpx-diagnostics",
+ "wpx-resolve",
+]
+
+[[package]]
 name = "wpx-diagnostics"
 version = "0.1.0"
 dependencies = [

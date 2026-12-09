@@ -6,6 +6,7 @@ members = [
     "crates/wpx-lexer",
     "crates/wpx-parser",
     "crates/wpx-resolve",
+    "crates/wpx-check",
 ]
 
 [workspace.package]

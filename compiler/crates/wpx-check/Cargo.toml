@@ -1,0 +1,9 @@
+[package]
+name = "wpx-check"
+version = "0.1.0"
+edition.workspace = true
+
+[dependencies]
+wpx-ast = { path = "../wpx-ast" }
+wpx-diagnostics = { path = "../wpx-diagnostics" }
+wpx-resolve = { path = "../wpx-resolve" }
