@@ -1781,6 +1781,7 @@ impl Checker {
             },
             _ => self.check_expr(target, None),
         };
+        self.expr_types.insert(target.span(), rt.clone());
         match &rt {
             Ty::Nullable(_) => {
                 self.err("E-WPX231", "nullable receiver".to_string(), span, None);

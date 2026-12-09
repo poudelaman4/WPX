@@ -11,7 +11,7 @@ wpir-dump/v1
   )
   (admin_page slug=students pub=false title=Students permission=capability(edit_posts) span=f1:380-816
     (menu label=Students position=Some(20) icon=dashicons-groups)
-    (template (table row_var=student source=(query-plan ty=Query<Student,Student> span=f1:570-657 model=Student row_ty=Student order(created_at,desc) limit((lit ty=int span=f1:654-656 value=int(50)))) (element tag=td (output ctx=Text (field-get ty=string span=f1:704-716 field=name receiver=(ident ty=unknown span=f1:704-711 name=student)))) (element tag=td (output ctx=LinkUrl (field-get ty=email span=f1:741-754 field=email receiver=(ident ty=unknown span=f1:741-748 name=student)))) (element tag=td (output ctx=Raw (field-get ty=string span=f1:779-795 field=bio_html receiver=(ident ty=unknown span=f1:779-786 name=student))))))
+    (template (table row_var=student source=(query-plan ty=Query<Student,Student> span=f1:570-657 model=Student row_ty=Student order(created_at,desc) limit((lit ty=int span=f1:654-656 value=int(50)))) (element tag=td (output ctx=Text (field-get ty=string span=f1:704-716 field=name receiver=(ident ty=Student span=f1:704-711 name=student)))) (element tag=td (output ctx=LinkUrl (field-get ty=email span=f1:741-754 field=email receiver=(ident ty=Student span=f1:741-748 name=student)))) (element tag=td (output ctx=Raw (field-get ty=string span=f1:779-795 field=bio_html receiver=(ident ty=Student span=f1:779-786 name=student))))))
   )
 )
 (registrations

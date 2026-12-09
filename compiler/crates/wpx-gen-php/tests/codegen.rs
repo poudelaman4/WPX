@@ -251,10 +251,12 @@ block "demo/card" {{
     assert!(src.contains("esc_url("), "link escape:\n{}", src);
     assert!(src.contains("foreach ("), "table foreach:\n{}", src);
     assert!(src.contains("current_user_can('edit_posts')"), "block permission:\n{}", src);
+    assert!(src.contains("$__wpx_attributes, $__wpx_content"), "WP render-callback convention:\n{}", src);
+    assert!(src.contains("$attributes['studentId']"), "record field access:\n{}", src);
     let boot = find_file(&art, "demo.php");
     assert!(boot.contains("add_menu_page("), "admin registration:\n{}", boot);
     assert!(boot.contains("register_block_type('demo/card'"), "block registration:\n{}", boot);
-    assert!(boot.contains("add_action('admin_menu', '__wpx_register_admin', 9)"), "admin action priority 9:\n{}", boot);
+    assert!(boot.contains("add_action('admin_menu', '__wpx_demo_register_admin', 9)"), "admin action priority 9:\n{}", boot);
     php_lint_all(&art);
 }
 
@@ -393,4 +395,32 @@ try {{ Decimal::div('1', '0', 2); echo ',no-throw'; }} catch (\DivisionByZeroErr
         Err(_) => {}
     }
     let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn reserved_word_function_mangled() {
+    let art = generate(app_main("fn list(a: int): int {\n    return a\n}\n\nfn caller(): int {\n    return list(41) + 1\n}\n"));
+    let src = find_file(&art, "main.php");
+    assert!(src.contains("function list__wpx("), "mangled fn:\n{}", src);
+    assert!(src.contains("list__wpx(41)"), "mangled call:\n{}", src);
+    php_lint_all(&art);
+}
+
+#[test]
+fn csrf_form_generates_nonce_check() {
+    let main = app_main("endpoint POST \"/x\" {\n    permission: public\n    csrf: form\n    action: \"save_x\"\n    return \"ok\"\n}\n");
+    let art = generate(main);
+    let src = find_file(&art, "main.php");
+    assert!(src.contains("wp_verify_nonce"), "nonce verify:\n{}", src);
+    assert!(src.contains("'_wpnonce'"), "nonce source:\n{}", src);
+    assert!(src.contains("save_x"), "nonce action:\n{}", src);
+    php_lint_all(&art);
+}
+
+#[test]
+fn unicode_string_literal_generation() {
+    let art = generate(app_main("fn f(): string {\n    return \"café ☕\"\n}\n"));
+    let src = find_file(&art, "main.php");
+    assert!(src.contains("café ☕"), "unicode literal:\n{}", src);
+    php_lint_all(&art);
 }

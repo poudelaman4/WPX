@@ -180,7 +180,7 @@ fn corpus_l2_snapshots() {
             failures.push(format!("{}: generated artifact is nondeterministic", name));
         }
         let wpir_path = case.join("expect-wpir.txt");
-        if bless && !wpir_path.exists() {
+        if bless {
             let _ = fs::write(&wpir_path, &dump1);
         } else if wpir_path.exists() {
             let expected = fs::read_to_string(&wpir_path).unwrap_or_default();
@@ -193,7 +193,7 @@ fn corpus_l2_snapshots() {
         if php_dir.is_dir() {
             walk_files(&php_dir, &php_dir, &mut php_files);
         }
-        if bless && php_files.is_empty() {
+        if bless {
             for f in &art1.files {
                 let dest = php_dir.join(&f.path);
                 if let Some(parent) = dest.parent() {

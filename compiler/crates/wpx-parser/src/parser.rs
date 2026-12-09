@@ -10,6 +10,8 @@ pub struct Parser {
     diags: Vec<Diagnostic>,
     capped: bool,
     parse_count: usize,
+    nest_depth: usize,
+    chain_count: usize,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -21,7 +23,7 @@ enum BraceCtx {
 impl Parser {
     pub fn parse(source: &str, file_id: u32) -> Result<CompilationUnit, Vec<Diagnostic>> {
         let lexed = Lexer::lex(source, file_id);
-        let mut p = Parser { tokens: lexed.tokens, pos: 0, file_id, diags: lexed.diagnostics, capped: false, parse_count: 0 };
+        let mut p = Parser { tokens: lexed.tokens, pos: 0, file_id, diags: lexed.diagnostics, capped: false, parse_count: 0, nest_depth: 0, chain_count: 0 };
         let unit = p.parse_compilation_unit();
         if p.diags.is_empty() { Ok(unit) } else { Err(p.diags) }
     }
@@ -110,6 +112,24 @@ impl Parser {
         }
     }
 
+    fn parse_signed(&mut self, digits: &str, neg: bool, span: Span) -> i64 {
+        match digits.parse::<u128>() {
+            Ok(mag) => {
+                let v: i128 = if neg { -(mag as i128) } else { mag as i128 };
+                if v < i64::MIN as i128 || v > i64::MAX as i128 {
+                    self.error("E-WPX100", "integer literal out of range", span, None);
+                    0
+                } else {
+                    v as i64
+                }
+            }
+            Err(_) => {
+                self.error("E-WPX100", "integer literal out of range", span, None);
+                0
+            }
+        }
+    }
+
     fn parse_int_token(&mut self) -> i64 {
         match self.cur_ref().clone() {
             TokenKind::Int(s) => {
@@ -152,7 +172,7 @@ impl Parser {
                 match self.cur_ref().clone() {
                     TokenKind::Int(s) => {
                         self.pos += 1;
-                        match s.parse::<i64>() { Ok(v) => Literal::Int(-v), Err(_) => { self.error("E-WPX100", "integer literal out of range", sp, None); Literal::Int(0) } }
+                        Literal::Int(self.parse_signed(&s, true, sp))
                     }
                     _ => {
                         self.error("E-WPX100", "no unary minus (only signed literals)", sp, Some("use 0 - x"));
@@ -358,7 +378,14 @@ impl Parser {
                     let alias = if self.eat_kind(&TokenKind::Keyword(Keyword::As)) { Some(self.expect_ident()) } else { None };
                     names.push(ImportName { name: n, alias });
                     self.skip_nl();
-                    if self.eat_kind(&TokenKind::Comma) { self.skip_nl(); continue; }
+                    if self.eat_kind(&TokenKind::Comma) {
+                        self.skip_nl();
+                        if matches!(self.cur_ref(), TokenKind::RBrace) {
+                            self.error_cur("E-WPX100", "expected import name after `,`", None);
+                            break;
+                        }
+                        continue;
+                    }
                     break;
                 }
                 self.expect_kind(&TokenKind::RBrace, "`}`");
@@ -1013,11 +1040,18 @@ impl Parser {
 
     fn parse_block(&mut self) -> Block {
         let start = self.cur_span();
+        if self.nest_depth > 128 {
+            self.error_cur("E-WPX100", "block too deeply nested", None);
+            self.sync_line();
+            return Block { statements: vec![], span: start };
+        }
         if !self.eat_kind(&TokenKind::LBrace) {
             self.error_cur("E-WPX100", "expected `{`", None);
             return Block { statements: vec![], span: start };
         }
+        self.nest_depth += 1;
         let stmts = self.parse_block_body();
+        self.nest_depth -= 1;
         if self.at_eof() {
             self.error_cur("E-WPX116", "unbalanced delimiter / unexpected EOF", None);
         } else {
@@ -1048,6 +1082,7 @@ impl Parser {
     }
 
     fn parse_statement(&mut self) -> Statement {
+        self.chain_count = 0;
         let start = self.cur_span();
         match self.cur_ref().clone() {
             TokenKind::Keyword(Keyword::Let) => {
@@ -1223,6 +1258,11 @@ impl Parser {
     }
 
     fn parse_coalesce_ctx(&mut self, ctx: BraceCtx) -> Expr {
+        self.chain_count += 1;
+        if self.chain_count > 200 {
+            self.error_cur("E-WPX100", "expression too deeply nested", None);
+            return self.parse_or_ctx(ctx);
+        }
         let lhs = self.parse_or_ctx(ctx);
         if matches!(self.cur_ref(), TokenKind::QuestionQuestion) {
             let start = lhs.span();
@@ -1235,7 +1275,7 @@ impl Parser {
     fn parse_or_ctx(&mut self, ctx: BraceCtx) -> Expr {
         let mut e = self.parse_and_ctx(ctx);
         while matches!(self.cur_ref(), TokenKind::OrOr) {
-            let start = e.span();
+            self.chain_count += 1; if self.chain_count > 200 { self.error_cur("E-WPX100", "expression too deeply nested", None); break; } let start = e.span();
             self.pos += 1;
             let r = self.parse_and_ctx(BraceCtx::Value);
             let sp = Span::merge(start, r.span());
@@ -1246,7 +1286,7 @@ impl Parser {
     fn parse_and_ctx(&mut self, ctx: BraceCtx) -> Expr {
         let mut e = self.parse_equality_ctx(ctx);
         while matches!(self.cur_ref(), TokenKind::AndAnd) {
-            let start = e.span();
+            self.chain_count += 1; if self.chain_count > 200 { self.error_cur("E-WPX100", "expression too deeply nested", None); break; } let start = e.span();
             self.pos += 1;
             let r = self.parse_equality_ctx(BraceCtx::Value);
             let sp = Span::merge(start, r.span());
@@ -1262,7 +1302,7 @@ impl Parser {
                 TokenKind::NotEq => BinOp::Ne,
                 _ => break,
             };
-            let start = e.span();
+            self.chain_count += 1; if self.chain_count > 200 { self.error_cur("E-WPX100", "expression too deeply nested", None); break; } let start = e.span();
             self.pos += 1;
             let r = self.parse_comparison_ctx(BraceCtx::Value);
             let sp = Span::merge(start, r.span());
@@ -1280,7 +1320,7 @@ impl Parser {
                 TokenKind::GtEq => BinOp::Ge,
                 _ => break,
             };
-            let start = e.span();
+            self.chain_count += 1; if self.chain_count > 200 { self.error_cur("E-WPX100", "expression too deeply nested", None); break; } let start = e.span();
             self.pos += 1;
             let r = self.parse_additive_ctx(BraceCtx::Value);
             let sp = Span::merge(start, r.span());
@@ -1296,7 +1336,7 @@ impl Parser {
                 TokenKind::Minus => BinOp::Sub,
                 _ => break,
             };
-            let start = e.span();
+            self.chain_count += 1; if self.chain_count > 200 { self.error_cur("E-WPX100", "expression too deeply nested", None); break; } let start = e.span();
             self.pos += 1;
             let r = self.parse_multiplicative_ctx(BraceCtx::Value);
             let sp = Span::merge(start, r.span());
@@ -1312,7 +1352,7 @@ impl Parser {
                 TokenKind::Slash => BinOp::Div,
                 _ => break,
             };
-            let start = e.span();
+            self.chain_count += 1; if self.chain_count > 200 { self.error_cur("E-WPX100", "expression too deeply nested", None); break; } let start = e.span();
             self.pos += 1;
             let r = self.parse_unary_ctx(BraceCtx::Value);
             let sp = Span::merge(start, r.span());
@@ -1336,14 +1376,14 @@ impl Parser {
         loop {
             match self.cur_ref().clone() {
                 TokenKind::Dot => {
-                    let start = e.span();
+                    self.chain_count += 1; if self.chain_count > 200 { self.error_cur("E-WPX100", "expression too deeply nested", None); break; } let start = e.span();
                     self.pos += 1;
                     let name = self.expect_ident();
                     let sp = Span::merge(start, name.span);
                     e = Expr::Member { target: Box::new(e), name, span: sp };
                 }
                 TokenKind::LBracket => {
-                    let start = e.span();
+                    self.chain_count += 1; if self.chain_count > 200 { self.error_cur("E-WPX100", "expression too deeply nested", None); break; } let start = e.span();
                     self.pos += 1;
                     self.skip_nl();
                     let idx = self.parse_expr();
@@ -1353,13 +1393,13 @@ impl Parser {
                     e = Expr::Index { target: Box::new(e), index: Box::new(idx), span: sp };
                 }
                 TokenKind::LParen => {
-                    let start = e.span();
+                    self.chain_count += 1; if self.chain_count > 200 { self.error_cur("E-WPX100", "expression too deeply nested", None); break; } let start = e.span();
                     let args = self.parse_call_args();
                     let sp = Span::merge(start, self.prev_span());
                     e = Expr::Call { target: Box::new(e), args, span: sp };
                 }
                 TokenKind::Question => {
-                    let start = e.span();
+                    self.chain_count += 1; if self.chain_count > 200 { self.error_cur("E-WPX100", "expression too deeply nested", None); break; } let start = e.span();
                     self.pos += 1;
                     let sp = Span::merge(start, self.prev_span());
                     e = Expr::Try { expr: Box::new(e), span: sp };
@@ -1405,7 +1445,18 @@ impl Parser {
         cur_ok && matches!(self.peek_kind(1), TokenKind::Colon)
     }
 
-    fn parse_primary_ctx(&mut self, _ctx: BraceCtx) -> Expr {
+    fn parse_primary_ctx(&mut self, ctx: BraceCtx) -> Expr {
+        if self.nest_depth > 128 {
+            self.error_cur("E-WPX100", "expression too deeply nested", None);
+            return Expr::Lit { value: Literal::Null, span: self.cur_span() };
+        }
+        self.nest_depth += 1;
+        let r = self.parse_primary_inner(ctx);
+        self.nest_depth -= 1;
+        r
+    }
+
+    fn parse_primary_inner(&mut self, _ctx: BraceCtx) -> Expr {
         let start = self.cur_span();
         match self.cur_ref().clone() {
             TokenKind::Int(s) => {
@@ -1417,7 +1468,7 @@ impl Parser {
                 if let TokenKind::Int(s) = self.peek_kind(1) {
                     self.pos += 1;
                     self.pos += 1;
-                    let v = match s.parse::<i64>() { Ok(v) => -v, Err(_) => { self.error("E-WPX100", "integer literal out of range", start, None); 0 } };
+                    let v = self.parse_signed(&s, true, start);
                     Expr::Lit { value: Literal::Int(v), span: Span::merge(start, self.prev_span()) }
                 } else {
                     self.pos += 1;
@@ -1686,6 +1737,17 @@ impl Parser {
 
     fn parse_template_body(&mut self) -> (Vec<TemplateItem>, Span) {
         let start = self.cur_span();
+        if self.nest_depth > 128 {
+            self.error_cur("E-WPX100", "template too deeply nested", None);
+            return (vec![], start);
+        }
+        self.nest_depth += 1;
+        let out = self.parse_template_body_inner(start);
+        self.nest_depth -= 1;
+        out
+    }
+
+    fn parse_template_body_inner(&mut self, start: Span) -> (Vec<TemplateItem>, Span) {
         if !self.eat_kind(&TokenKind::LBrace) {
             self.error_cur("E-WPX100", "expected `{` for template body", None);
             return (vec![], start);

@@ -415,3 +415,45 @@ fn too_many_errors_final_diagnostic() {
         }
     }
 }
+
+#[test]
+fn valid_unsafe_heredoc_quoted_label() {
+    ok("fn f() {\n    unsafe php {\n        $s = <<<\"TXT\"\n        hello } world\n        TXT;\n    }\n}\n");
+}
+
+#[test]
+fn valid_unsafe_nowdoc_and_close_tag_in_block_comment() {
+    ok("fn f() {\n    unsafe php {\n        /* ?> still comment */\n        $s = <<<'TXT'\n        nowdoc } text\n        TXT;\n    }\n}\n");
+}
+
+#[test]
+fn valid_unsafe_close_tag_in_string_and_interp() {
+    ok(r#"fn f() {
+    unsafe php {
+        $s = "a ?> b {$x["k"]} c";
+    }
+}
+"#);
+}
+
+#[test]
+fn valid_unsafe_attribute_with_braces() {
+    ok("fn f() {\n    unsafe php {\n        #[Route(path: \"/x\", opts: [\"a\" => 1])]\n        $x = 1;\n    }\n}\n");
+}
+
+#[test]
+fn valid_model_field_named_table() {
+    ok("model M {\n    storage: table\n    table: int { primary }\n}\n");
+}
+
+#[test]
+fn invalid_named_import_trailing_comma() {
+    has("import { A, } from \"x.wpx\"\n", "E-WPX100");
+}
+
+#[test]
+fn valid_empty_and_comment_only_files() {
+    ok("");
+    ok("// just a comment\n");
+    ok("\n\n\n");
+}

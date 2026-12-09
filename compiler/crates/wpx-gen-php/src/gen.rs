@@ -469,6 +469,12 @@ impl Gen {
             }
         }
         out.push_str("}\n");
+        let key = slug_key(&self.slug);
+        let mut out = out;
+        for fname in ["__wpx_requirements_met", "__wpx_load_registrations", "__wpx_register_rest", "__wpx_register_init", "__wpx_register_admin", "__wpx_activate", "__wpx_dbdelta"] {
+            let renamed = format!("__wpx_{}_{}", key, fname.strip_prefix("__wpx_").unwrap_or(fname));
+            out = out.replace(fname, &renamed);
+        }
         out
     }
 
@@ -496,7 +502,7 @@ impl Gen {
         if b.is_const {
             lines.push(format!("const {} = {};", php_ident(&b.name), code));
         } else {
-            lines.push(format!("$GLOBALS['{}'] = {};", binding_global(&b.name), code));
+            lines.push(format!("$GLOBALS['{}'] = {};", binding_global(&self.slug, &b.name), code));
         }
         lines
     }
@@ -506,14 +512,30 @@ impl Gen {
             return format!("${}", name);
         }
         if self.bindings.contains_key(name) {
-            return format!("$GLOBALS['{}']", binding_global(name));
+            return format!("$GLOBALS['{}']", binding_global(&self.slug, name));
         }
         format!("${}", name)
     }
+
+    pub(crate) fn effective_ty(&self, e: &WExpr, ctx: &Ctx) -> Ty {
+        if !e.ty.is_unknown() {
+            return e.ty.clone();
+        }
+        if let WExprKind::Ident(name) = &e.kind {
+            if let Some(t) = ctx.lookup_ty(name) {
+                return t;
+            }
+        }
+        Ty::Unknown
+    }
 }
 
-fn binding_global(name: &str) -> String {
-    format!("__wpx_binding_{}", name)
+fn binding_global(slug: &str, name: &str) -> String {
+    format!("__wpx_{}_binding_{}", slug_key(slug), name)
+}
+
+fn slug_key(slug: &str) -> String {
+    slug.chars().map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '_' }).collect()
 }
 
 fn extract_version(constraint: &str) -> String {
@@ -1501,8 +1523,9 @@ impl Gen {
         ctx.scopes = vec![std::collections::HashMap::new()];
         ctx.temps = 0;
         let mut lines: Vec<String> = Vec::new();
-        lines.push(format!("function {}(array $__wpx_attributes): string", php_ident(&format!("__wpx_block_{}", slugify_fn(&b.name)))));
+        lines.push(format!("function {}($__wpx_attributes, $__wpx_content = '', $__wpx_block = null): string", php_ident(&format!("__wpx_block_{}", slugify_fn(&b.name)))));
         lines.push("{".to_string());
+        lines.push("    if (!\\is_array($__wpx_attributes)) { $__wpx_attributes = []; }".to_string());
         if let Some(WPermission::Capability(cap)) = &b.permission {
             lines.push(format!("    if (!\\current_user_can('{}')) {{ return \"\"; }}", escape_sq(cap)));
         }
@@ -1521,6 +1544,7 @@ impl Gen {
         if let Some(r) = &b.render {
             let record_ty = Ty::Record(b.attributes.iter().map(|a| (a.name.clone(), a.ty.clone())).collect());
             ctx.declare(&r.param.clone(), record_ty);
+            lines.push(format!("    ${} = $__wpx_attributes;", r.param));
             let saved = std::mem::replace(&mut ctx.cur_return, Ty::Str);
             let saved_rc = ctx.result_context;
             ctx.result_context = false;
@@ -1718,12 +1742,13 @@ impl Gen {
             }
             WPlace::Field { receiver, field } => {
                 let (pre, rcode) = self.gen_expr_with_pre(receiver, ctx, indent);
-                let ty = match &receiver.ty {
+                let eff_ty = self.effective_ty(receiver, ctx);
+                let ty = match &eff_ty {
                     Ty::Instance(type_name) => self.fields_by_type.get(type_name).and_then(|fs| fs.iter().find(|(n, _, _)| n == field)).map(|(_, t, _)| t.clone()),
                     Ty::Record(fields) => fields.iter().find(|(k, _)| k == field).map(|(_, t)| t.clone()),
                     _ => None,
                 };
-                let code = match &receiver.ty {
+                let code = match &eff_ty {
                     Ty::Record(_) => format!("{}['{}']", rcode, escape_sq(field)),
                     _ => format!("{}->{}", rcode, php_ident(field)),
                 };
@@ -2043,7 +2068,8 @@ impl Gen {
             WExprKind::MethodCall { receiver, method, args } => self.gen_method_call(receiver, method, args, ctx),
             WExprKind::FieldGet { receiver, field } => {
                 let rcode = self.gen_child(receiver, ctx);
-                match &receiver.ty {
+                let eff_ty = self.effective_ty(receiver, ctx);
+                match &eff_ty {
                     Ty::Record(_) => format!("{}['{}']", rcode, escape_sq(field)),
                     _ => format!("{}->{}", rcode, php_ident(field)),
                 }

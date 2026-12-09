@@ -30,6 +30,7 @@ dependencies = [
  "wpx-check",
  "wpx-diagnostics",
  "wpx-gen-php",
+ "wpx-parser",
  "wpx-resolve",
  "wpx-wpir",
 ]

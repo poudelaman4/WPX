@@ -13,27 +13,27 @@ require_once __DIR__ . '/wpx/vendor/Util.php';
 require_once __DIR__ . '/wpx/vendor/Query.php';
 require_once __DIR__ . '/src/Demo/main.php';
 
-function __wpx_requirements_met(): bool
+function __wpx_demo_requirements_met(): bool
 {
     return true;
 }
 
-function __wpx_load_registrations(): void
+function __wpx_demo_load_registrations(): void
 {
-    if (!__wpx_requirements_met()) {
+    if (!__wpx_demo_requirements_met()) {
         \add_action('admin_notices', static function (): void {
             echo '<div class="notice notice-warning"><p>A required WPX plugin is missing.</p></div>';
         });
         return;
     }
-    \add_action('rest_api_init', '__wpx_register_rest');
-    \add_action('init', '__wpx_register_init', 9);
-    \add_action('admin_menu', '__wpx_register_admin', 9);
+    \add_action('rest_api_init', '__wpx_demo_register_rest');
+    \add_action('init', '__wpx_demo_register_init', 9);
+    \add_action('admin_menu', '__wpx_demo_register_admin', 9);
 }
 
-\add_action('plugins_loaded', '__wpx_load_registrations');
+\add_action('plugins_loaded', '__wpx_demo_load_registrations');
 
-function __wpx_register_rest(): void
+function __wpx_demo_register_rest(): void
 {
     \register_rest_route('demo/v1', '/students', [
         'methods' => ['GET'],
@@ -42,25 +42,25 @@ function __wpx_register_rest(): void
     ]);
 }
 
-function __wpx_register_init(): void
+function __wpx_demo_register_init(): void
 {
 }
 
-function __wpx_register_admin(): void
+function __wpx_demo_register_admin(): void
 {
 }
 
-\register_activation_hook(__FILE__, '__wpx_activate');
+\register_activation_hook(__FILE__, '__wpx_demo_activate');
 
-function __wpx_activate(): void
+function __wpx_demo_activate(): void
 {
     if (\is_multisite()) {
         \wp_die('WPX v0.1 does not support multisite.');
     }
-    __wpx_dbdelta();
+    __wpx_demo_dbdelta();
 }
 
-function __wpx_dbdelta(): void
+function __wpx_demo_dbdelta(): void
 {
     global $wpdb;
     if (!\function_exists('dbDelta')) {

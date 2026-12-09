@@ -10,3 +10,6 @@ wpx-diagnostics = { path = "../wpx-diagnostics" }
 wpx-gen-php = { path = "../wpx-gen-php" }
 wpx-resolve = { path = "../wpx-resolve" }
 wpx-wpir = { path = "../wpx-wpir" }
+
+[dev-dependencies]
+wpx-parser = { path = "../wpx-parser" }
