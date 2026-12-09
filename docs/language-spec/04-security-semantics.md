@@ -1,9 +1,9 @@
 # WPX Language Specification — 3.4 Security Semantics
 
-**Version:** 0.1 (Draft for Review)
+**Version:** 0.1 (Approved)
 **Phase:** 3 — Language Specification
-**Status:** 🔨 Draft — awaiting review (Phase 3 drafts completed for later owner review; not approved)
-**Base:** Style C (**Natural**) · **Governing docs:** `01-language-philosophy.md` v0.3 (approved — S-1…S-5) · `02-syntax-exploration.md` v0.6 (evidence — §4.3 CSRF/mass-assignment, §4.4 capabilities, Scenario 11 escaping) · `03-syntax-design.md` v0.3.3 (approved — D-11/D-13 security defaults, endpoint/admin/block constructs) · `04-type-system.md` v0.3 (approved) · `05-packages-modules.md` v0.3 (approved — manifest, allowlists, gates) · `06-native-interop.md` v0.2 (approved — adapters, guards, `unsafe php` diagnostics) · **`01-formal-grammar.md` v0.3 (approved — block permission)** · **`02-semantics.md` v0.1 (approved — pipeline §10.2, scopes; Appendix B errata)** · `03-type-rules.md` v0.1 (draft in review — boundary typing §15)
+**Status:** ✅ Approved (v0.1 approved by owner as drafted)
+**Base:** Style C (**Natural**) · **Governing docs:** `01-language-philosophy.md` v0.3 (approved — S-1…S-5) · `02-syntax-exploration.md` v0.6 (evidence — §4.3 CSRF/mass-assignment, §4.4 capabilities, Scenario 11 escaping) · `03-syntax-design.md` v0.3.3 (approved — D-11/D-13 security defaults, endpoint/admin/block constructs) · `04-type-system.md` v0.3 (approved) · `05-packages-modules.md` v0.3 (approved — manifest, allowlists, gates) · `06-native-interop.md` v0.2 (approved — adapters, guards, `unsafe php` diagnostics) · **`01-formal-grammar.md` v0.3 (approved — block permission)** · **`02-semantics.md` v0.1 (approved — pipeline §10.2, scopes; Appendix B errata)** · `03-type-rules.md` v0.1 (approved — boundary typing §15)
 
 > **What this document is:** the **normative security semantics** of WPX v0.1 — which checks run at compile time and which at runtime, capability resolution and deny-by-default, the CSRF context matrix, the sanitizer whitelist and `validate` evaluation, mass-assignment protection, output-escaping contexts (text/attribute/URL, `link()`, `raw()`, the `escape.*` wrappers), admin/block/hook security surfaces, block-attribute guards, query/write injection rules, and the `unsafe php`/library reporting rules. It resolves the items 3.2/3.3 deferred here.
 >
@@ -425,8 +425,8 @@ admin_page "students" {
 | Cited by section ID only | ✅ |
 | No new language surface (`strict_capabilities` is manifest data) | ✅ |
 | Executed/verified against WordPress | ❌ **untested** until Phase 5/7 — no compiler or WP install exists |
-| Reviewed and approved by owner | ❌ not yet (owner reviewing Phase 3 later) |
-| Milestone 3.4 marked complete | ❌ not until approval |
+| Reviewed and approved by owner | ✅ approved by owner (Dec 2026) |
+| Milestone 3.4 marked complete | ✅ complete on approval |
 
 ---
 

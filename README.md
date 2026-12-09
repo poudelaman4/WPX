@@ -26,17 +26,17 @@ WPX lets developers write less repetitive code, build more securely, and retain 
 - 🔨 **Current: Phase 3 — Language Specification**
   - 3.1 Formal Grammar — **v0.3 approved** (D-62…D-75; E-WPX100–119 with 113 retired; `unsafe php` lexer; full EBNF; path placeholders; v0.3 block `permission` production)
   - 3.2 Language Semantics — **v0.1 approved** + Appendix B errata (D-76…D-89; E-WPX221–229, 237–239; pipeline, path params, queries)
-  - 3.3 Type Rules — **v0.1 in review, fixes applied** (D-90…D-103, D-156/D-157; E-WPX230–236 formalized, 259–262 new)
-  - 3.4 Security Semantics — **v0.1 in review, fixes applied** (D-104…D-116, D-158–D-160; E-WPX263–266; block permission, non-dying CSRF)
-  - 3.5 Compilation Rules — **v0.1 in review, fixes applied** (D-117…D-130, D-161–D-168; four helpers incl. `Query`; status map; WP action mapping)
-  - 3.6 Compatibility Rules — **v0.1 in review, fixes applied** (D-131…D-137, D-169/D-170; **PHP 8.3–8.5 × WP ≥ 6.5** — resolves D-04; symbol check 65/65)
+  - 3.3 Type Rules — **v0.1 approved** (D-90…D-103, D-156/D-157; E-WPX230–236 formalized, 259–262 new)
+  - 3.4 Security Semantics — **v0.1 approved** (D-104…D-116, D-158–D-160; E-WPX263–266; block permission, non-dying CSRF)
+  - 3.5 Compilation Rules — **v0.1 approved** (D-117…D-130, D-161–D-168; four helpers incl. `Query`; status map; WP action mapping)
+  - 3.6 Compatibility Rules — **v0.1 approved** (D-131…D-137, D-169/D-170; **PHP 8.3–8.5 × WP ≥ 6.5** — resolves D-04; symbol check 65/65)
 - ✅ **Phase 4 — Compiler Architecture & Infrastructure complete (reviewed)**
   - 4.1 Compiler Architecture — **v0.1 reviewed** (D-138…D-142; Rust core resolves D-02; 9 review findings fixed)
   - 4.2 WPIR — **v0.1 reviewed** (D-143…D-146; `Query` runtime descriptor, block `permission`, D-165 registration grouping; 7 findings fixed)
   - 4.3 Compiler Infrastructure — **v0.1 reviewed** (D-147…D-151; E-WPX267 severity split, determinism exception, exit-code fix; 10 findings fixed)
   - 4.4 Testing Infrastructure — **v0.1 reviewed** (D-152…D-155; severity-aware coverage incl. E-WPX236/267/268, Appendix B fixtures; 9 findings fixed)
 - ✅ **Phase 5 — Core Compiler Implementation complete (5.1–5.7 in `compiler/` — Rust workspace, 184 tests green; next: Phase 6 WordPress Integration)**
-- ⏳ Phase 3 (3.3–3.6) fixes applied — owner approval still pending (Phase 4 design consumed them as drafted)
+- ✅ Phase 3 complete — 3.3–3.6 approved by owner Dec 2026 (Phase 4/5 consumed them as drafted; implementation unchanged)
 
 ## Key Principles
 

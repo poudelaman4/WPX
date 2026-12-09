@@ -1,20 +1,20 @@
 # WPX Language Specification — Index
 
-**Version:** 0.1 (in progress)
+**Version:** 0.1 (reached — all six milestones approved)
 **Phase:** 3 — Language Specification
 **Deliverable:** `WPX Language Specification v0.1`
 **Base:** Style C (**Natural**) · **Governing design docs:** `docs/language-design/01`–`06` (all approved)
 
-This directory holds the formal specification. Each file is one Phase 3 milestone; the specification reaches v0.1 only when all six are approved.
+This directory holds the formal specification. Each file is one Phase 3 milestone; the specification reached v0.1 when all six were approved (3.3–3.6 approved by owner, Dec 2026).
 
 | File | Milestone | Status | Scope |
 |---|---|---|---|
 | [`01-formal-grammar.md`](01-formal-grammar.md) | 3.1 Formal Grammar | ✅ **Approved v0.3** | Tokens, newline rule, `unsafe php` lexer mode, full EBNF, precedence, syntax-error codes E-WPX100–119 (113 retired; 117 deferred, 118 PHP-ism, 119 unterminated native); v0.3 adds the reviewed block `permission` production (D-158) |
 | [`02-semantics.md`](02-semantics.md) | 3.2 Language Semantics | ✅ **Approved v0.1** (+ Appendix B errata) | Execution model, declarations vs. runtime, evaluation order, scopes/bindings, construct meanings, path parameters, `params`/endpoint pipeline, queries/persistence, lifecycle; D-76…D-89; E-WPX221–229, 237–239; Appendix B records the Phase 3 review refinements |
-| [`03-type-rules.md`](03-type-rules.md) | 3.3 Type Rules | 🔨 **Draft v0.1 — in review (fixes D-156/D-157 applied)** | Assignability, inference, nullability/narrowing, operators/equality, decimal scale, conversions, calls/constructors, records, `match`, queries/models, core methods, `EndpointOut`; formalizes E-WPX230–236; new E-WPX259–262 |
-| [`04-security-semantics.md`](04-security-semantics.md) | 3.4 Security Semantics | 🔨 **Draft v0.1 — in review (fixes D-158–D-160 applied)** | Check/phase matrix, capability resolution (E-WPX210/strict), CSRF matrix (E-WPX215/266; non-dying), sanitizer whitelist (E-WPX263), mass assignment (E-WPX212), escaping contexts + `raw()` (E-WPX264/265), block permission, IDOR boundary; D-104…D-116 |
-| [`05-compilation-rules.md`](05-compilation-rules.md) | 3.5 Compilation Rules | 🔨 **Draft v0.1 — in review (fixes D-161–D-168 applied)** | Artifact layout/bootstrap/gates, four helpers (`Result`/`Decimal`/`Util`/`Query`), `?`/transaction expansion, arithmetic/conversions, endpoint generation + status mapping, `Query` descriptor/SQL, persistence/post_meta, templates/blocks, registrations; D-117…D-130 |
-| [`06-compatibility.md`](06-compatibility.md) | 3.6 Compatibility Rules | 🔨 **Draft v0.1 — in review (fixes D-169/D-170 applied)** | Supported matrix PHP 8.3–8.5 × WP ≥ 6.5 pair rule (resolves D-04; facts checked Dec 2026), window maintenance, E-WPX267 error/warning split, spec/compiler versioning, backward-compatibility + deprecation, multisite refusal, Phase-10 test obligation; D-131…D-137 |
+| [`03-type-rules.md`](03-type-rules.md) | 3.3 Type Rules | ✅ **Approved v0.1** (fixes D-156/D-157 applied)** | Assignability, inference, nullability/narrowing, operators/equality, decimal scale, conversions, calls/constructors, records, `match`, queries/models, core methods, `EndpointOut`; formalizes E-WPX230–236; new E-WPX259–262 |
+| [`04-security-semantics.md`](04-security-semantics.md) | 3.4 Security Semantics | ✅ **Approved v0.1** (fixes D-158–D-160 applied)** | Check/phase matrix, capability resolution (E-WPX210/strict), CSRF matrix (E-WPX215/266; non-dying), sanitizer whitelist (E-WPX263), mass assignment (E-WPX212), escaping contexts + `raw()` (E-WPX264/265), block permission, IDOR boundary; D-104…D-116 |
+| [`05-compilation-rules.md`](05-compilation-rules.md) | 3.5 Compilation Rules | ✅ **Approved v0.1** (fixes D-161–D-168 applied)** | Artifact layout/bootstrap/gates, four helpers (`Result`/`Decimal`/`Util`/`Query`), `?`/transaction expansion, arithmetic/conversions, endpoint generation + status mapping, `Query` descriptor/SQL, persistence/post_meta, templates/blocks, registrations; D-117…D-130 |
+| [`06-compatibility.md`](06-compatibility.md) | 3.6 Compatibility Rules | ✅ **Approved v0.1** (fixes D-169/D-170 applied)** | Supported matrix PHP 8.3–8.5 × WP ≥ 6.5 pair rule (resolves D-04; facts checked Dec 2026), window maintenance, E-WPX267 error/warning split, spec/compiler versioning, backward-compatibility + deprecation, multisite refusal, Phase-10 test obligation; D-131…D-137 |
 
 **Rules for this directory**
 

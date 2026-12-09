@@ -1,8 +1,8 @@
 # WPX Language Specification — 3.3 Type Rules
 
-**Version:** 0.1 (Draft for Review)
+**Version:** 0.1 (Approved)
 **Phase:** 3 — Language Specification
-**Status:** 🔨 Draft — awaiting review
+**Status:** ✅ Approved (v0.1 approved by owner as drafted)
 **Base:** Style C (**Natural**) · **Governing docs:** `01-language-philosophy.md` v0.3 (approved) · `02-syntax-exploration.md` v0.6 (evidence) · `03-syntax-design.md` v0.3.3 (approved — locks `find`/`Result`/decimal operators) · **`04-type-system.md` v0.3 (approved — the type system formalized here)** · `05-packages-modules.md` v0.3 (approved — `pub`/visibility consumed here) · `06-native-interop.md` v0.2 (approved — whitelist signatures/adapters consumed here) · **`01-formal-grammar.md` v0.3 (approved — type forms, precedence, block permission)** · **`02-semantics.md` v0.1 (approved — meanings, scopes, pipeline, model/query structure; Appendix B errata)**
 
 > **What this document is:** the **normative type rules** of WPX v0.1 — the closed type set, assignability (the one widening and the refinement), inference and expected-type contexts, nullability and flow narrowing, operator/equality/truthiness typing, decimal scale typing and division-by-zero, conversion intrinsics, call/constructor/method typing, record typing (including the synthesized `validate`/`select`/block-attribute records), `match` typing, query/model-API typing, the frozen core method set, and boundary typing for whitelisted natives and `unsafe php`. It formalizes `04-type-system.md` (§3, D-14…D-33) against the approved grammar (3.1) and semantics (3.2), resolves the type questions those two milestones deferred to here, and allocates the few new codes the formalization needs.
@@ -768,8 +768,8 @@ Row 24 is stated carefully: `Student?` **is** a legal `match` subject (literal/`
 | Cited by section ID only | ✅ |
 | No new language surface added | ✅ |
 | Executed/verified by a checker | ❌ **untested** until Phase 5.3 — no compiler exists |
-| Reviewed and approved by owner | ❌ not yet |
-| Milestone 3.3 marked complete | ❌ not until approval |
+| Reviewed and approved by owner | ✅ approved by owner (Dec 2026) |
+| Milestone 3.3 marked complete | ✅ complete on approval |
 
 ---
 

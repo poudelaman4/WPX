@@ -1,9 +1,9 @@
 # WPX Language Specification — 3.5 Compilation Rules
 
-**Version:** 0.1 (Draft for Review)
+**Version:** 0.1 (Approved)
 **Phase:** 3 — Language Specification
-**Status:** 🔨 Draft — awaiting review (Phase 3 drafts completed for later owner review; not approved)
-**Base:** Style C (**Natural**) · **Governing docs:** `03-syntax-design.md` v0.3.3 (approved — §3.6 locking Result/`?`/transaction/decimal compilation) · `04-type-system.md` v0.3 (approved — scale rules, equality helper) · `05-packages-modules.md` v0.3 (approved — namespaces, build output, gates) · `06-native-interop.md` v0.2 (approved — guard/adapter generation shapes, `unsafe php` rewriting) · **`01-formal-grammar.md` v0.3 (approved — block `permission` production)** · **`02-semantics.md` v0.1 (approved — exit tables, pipeline; Appendix B errata)** · `03-type-rules.md` v0.1 (draft in review) · `04-security-semantics.md` v0.1 (draft in review — checks whose mechanics are fixed here)
+**Status:** ✅ Approved (v0.1 approved by owner as drafted)
+**Base:** Style C (**Natural**) · **Governing docs:** `03-syntax-design.md` v0.3.3 (approved — §3.6 locking Result/`?`/transaction/decimal compilation) · `04-type-system.md` v0.3 (approved — scale rules, equality helper) · `05-packages-modules.md` v0.3 (approved — namespaces, build output, gates) · `06-native-interop.md` v0.2 (approved — guard/adapter generation shapes, `unsafe php` rewriting) · **`01-formal-grammar.md` v0.3 (approved — block `permission` production)** · **`02-semantics.md` v0.1 (approved — exit tables, pipeline; Appendix B errata)** · `03-type-rules.md` v0.1 (approved) · `04-security-semantics.md` v0.1 (approved — checks whose mechanics are fixed here)
 
 > **What this document is:** the **normative compilation rules** of WPX v0.1 — how every construct lowers to PHP: artifact layout and bootstrap, registration generation, function/class/model shapes, the four vendored helpers (`Result`, `Decimal`, `Util`, `Query`), `?` and `transaction` expansion, decimal/int arithmetic generation (including overflow and division-by-zero), conversion generation, endpoint pipeline generation and status mapping, response serialization, query-descriptor and SQL generation, model persistence (tables and post_meta), template/admin/block generation, hook/filter/postType registration, and whitelist/`unsafe php` generation.
 >
@@ -434,8 +434,8 @@ if ($__wpx_errors) { return new \WP_Error('validation_failed', 'Validation faile
 | Cited by section ID only | ✅ |
 | No new WPX surface | ✅ (block permission is 3.1 v0.3/D-158, owned there) |
 | Executed against WordPress | ❌ **untested** until Phase 5/7/10 — no compiler exists |
-| Reviewed and approved by owner | ❌ not yet (owner reviewing Phase 3 later) |
-| Milestone 3.5 marked complete | ❌ not until approval |
+| Reviewed and approved by owner | ✅ approved by owner (Dec 2026) |
+| Milestone 3.5 marked complete | ✅ complete on approval |
 
 ---
 

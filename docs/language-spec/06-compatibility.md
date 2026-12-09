@@ -1,9 +1,9 @@
 # WPX Language Specification — 3.6 Compatibility Rules
 
-**Version:** 0.1 (Draft for Review)
+**Version:** 0.1 (Approved)
 **Phase:** 3 — Language Specification
-**Status:** 🔨 Draft — awaiting review (Phase 3 drafts completed for later owner review; not approved)
-**Base:** Style C (**Natural**) · **Governing docs:** `03-syntax-design.md` v0.3.3 (approved — header `requires`, lifecycle) · `05-packages-modules.md` v0.3 (approved — manifest, lockfile, runtime gates, registry versioning) · `06-native-interop.md` v0.2 (approved — generated registries per WP/PHP release) · **`01-formal-grammar.md` v0.3 (approved)** · **`02-semantics.md` v0.1 (approved — lifecycle §4.4; Appendix B errata)** · `03-type-rules.md` v0.1, `04-security-semantics.md` v0.1, `05-compilation-rules.md` v0.1 (drafts in review)
+**Status:** ✅ Approved (v0.1 approved by owner as drafted)
+**Base:** Style C (**Natural**) · **Governing docs:** `03-syntax-design.md` v0.3.3 (approved — header `requires`, lifecycle) · `05-packages-modules.md` v0.3 (approved — manifest, lockfile, runtime gates, registry versioning) · `06-native-interop.md` v0.2 (approved — generated registries per WP/PHP release) · **`01-formal-grammar.md` v0.3 (approved)** · **`02-semantics.md` v0.1 (approved — lifecycle §4.4; Appendix B errata)** · `03-type-rules.md` v0.1, `04-security-semantics.md` v0.1, `05-compilation-rules.md` v0.1 (approved)
 
 > **What this document is:** the **compatibility rules** of WPX v0.1 — the supported PHP/WordPress matrix (resolving pending decision **D-04**), how declared `requires` are checked, how the support window is maintained as upstream versions age, spec/compiler/versioning rules, backward-compatibility guarantees for user code, and schema/lockfile compatibility. External version facts were **checked against php.net and WordPress.org in December 2026** (§3); WPX's own claims remain untested until the Phase 10 matrix runs.
 >
@@ -259,8 +259,8 @@ No citation was adjusted as a result; the four sampled claims match their source
 | Cited by section ID; external sources named | ✅ |
 | No new language surface | ✅ |
 | Matrix executed on real WordPress/PHP | ❌ **untested** until Phase 10 — no compiler exists |
-| Reviewed and approved by owner | ❌ not yet (owner reviewing Phase 3 later) |
-| Milestone 3.6 marked complete | ❌ not until approval |
+| Reviewed and approved by owner | ✅ approved by owner (Dec 2026) |
+| Milestone 3.6 marked complete | ✅ complete on approval |
 
 ---
 
@@ -279,4 +279,4 @@ No citation was adjusted as a result; the four sampled claims match their source
 
 ---
 
-*Phase 3 set: 3.1 ✅ approved (v0.3 block-permission amendment) · 3.2 ✅ approved (Appendix B errata) · 3.3–3.6 🔨 drafted, review fixes applied (D-156…D-170), **awaiting owner approval**. The WPX Language Specification v0.1 is reached only when 3.3–3.6 are approved (spec index rule).*
+*Phase 3 set: 3.1 ✅ approved (v0.3 block-permission amendment) · 3.2 ✅ approved (Appendix B errata) · 3.3–3.6 ✅ approved (review fixes applied, D-156…D-170). The WPX Language Specification v0.1 is reached.*
