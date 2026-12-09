@@ -30,12 +30,13 @@ WPX lets developers write less repetitive code, build more securely, and retain 
   - 3.4 Security Semantics — **v0.1 in review, fixes applied** (D-104…D-116, D-158–D-160; E-WPX263–266; block permission, non-dying CSRF)
   - 3.5 Compilation Rules — **v0.1 in review, fixes applied** (D-117…D-130, D-161–D-168; four helpers incl. `Query`; status map; WP action mapping)
   - 3.6 Compatibility Rules — **v0.1 in review, fixes applied** (D-131…D-137, D-169/D-170; **PHP 8.3–8.5 × WP ≥ 6.5** — resolves D-04; symbol check 65/65)
-- 🔨 **Current: Phase 4 — Compiler Architecture & Infrastructure**
-  - 4.1 Compiler Architecture — **v0.1 drafted, in review** (D-138…D-142; Rust core resolves D-02)
-  - 4.2 WPIR — **v0.1 drafted, in review** (D-143…D-146; `Query` runtime descriptor noted)
-  - 4.3 Compiler Infrastructure — **v0.1 drafted, in review** (D-147…D-151)
-  - 4.4 Testing Infrastructure — **v0.1 drafted, in review** (D-152…D-155)
-- ⏳ Phase 3 (3.3–3.6) and Phase 4 documents drafted, review fixes applied — owner approval pending; then Phase 5 (Core Compiler Implementation)
+- ✅ **Phase 4 — Compiler Architecture & Infrastructure complete (reviewed)**
+  - 4.1 Compiler Architecture — **v0.1 reviewed** (D-138…D-142; Rust core resolves D-02; 9 review findings fixed)
+  - 4.2 WPIR — **v0.1 reviewed** (D-143…D-146; `Query` runtime descriptor, block `permission`, D-165 registration grouping; 7 findings fixed)
+  - 4.3 Compiler Infrastructure — **v0.1 reviewed** (D-147…D-151; E-WPX267 severity split, determinism exception, exit-code fix; 10 findings fixed)
+  - 4.4 Testing Infrastructure — **v0.1 reviewed** (D-152…D-155; severity-aware coverage incl. E-WPX236/267/268, Appendix B fixtures; 9 findings fixed)
+- 🔨 **Current: Phase 5 — Core Compiler Implementation (starting — 5.1 Lexer and Parser next; Rust toolchain setup pending)**
+- ⏳ Phase 3 (3.3–3.6) fixes applied — owner approval still pending (Phase 4 design consumed them as drafted)
 
 ## Key Principles
 

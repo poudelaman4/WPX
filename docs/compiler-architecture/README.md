@@ -1,18 +1,18 @@
 # WPX Compiler Architecture — Index
 
-**Version:** 0.1 (in progress)
+**Version:** 0.1 (review complete)
 **Phase:** 4 — Compiler Architecture & Infrastructure
 **Deliverable:** `Compiler Architecture Document` + test harness skeleton
 **Base:** Style C (**Natural**) · **Governing docs:** `BLUEPRINT.md`, `PROJECT_REQUIREMENTS.md`, `docs/language-design/03`–`06` (approved), `docs/language-spec/01` (v0.3) + `02` (v0.1 + Appendix B) approved, `03`–`06` (v0.1 drafts, review fixes applied; awaiting approval)
 
-This directory holds the Phase 4 design. Each file is one Phase 4 milestone; the architecture is ready for implementation when this phase is approved (implementation itself is Phase 5).
+This directory holds the Phase 4 design. Each file is one Phase 4 milestone; the architecture is reviewed and ready for Phase 5 implementation (implementation itself is Phase 5).
 
 | File | Milestone | Status | Scope |
 |---|---|---|---|
-| [`01-compiler-architecture.md`](01-compiler-architecture.md) | 4.1 Compiler Architecture | 🔨 **Draft v0.1 — in review** | Rust core (D-02 resolved), pipeline stages, span-carrying AST, module graph determinism, registry inputs, crate layout; D-138…D-142 |
-| [`02-wpir.md`](02-wpir.md) | 4.2 Intermediate Representation | 🔨 **Draft v0.1 — in review** | WPIR node families, lowering/desugaring table, node metadata + dump format, target trait; D-143…D-146 |
-| [`03-infrastructure.md`](03-infrastructure.md) | 4.3 Compiler Infrastructure | 🔨 **Draft v0.1 — in review** | Diagnostic model + bounded recovery, spans/source maps (`wpx-sourcemap/v1`), deterministic build pipeline + caching, CLI contract; D-147…D-151 |
-| [`04-testing-infrastructure.md`](04-testing-infrastructure.md) | 4.4 Testing Infrastructure | 🔨 **Draft v0.1 — in review** | Five test layers, corpus fixture formats, coverage obligations (every code/example/production), harness skeleton, benchmark hooks; D-152…D-155 |
+| [`01-compiler-architecture.md`](01-compiler-architecture.md) | 4.1 Compiler Architecture | ✅ **Reviewed v0.1 — complete** | Rust core (D-02 resolved), pipeline stages, span-carrying AST, module graph determinism, registry inputs, crate layout; D-138…D-142 |
+| [`02-wpir.md`](02-wpir.md) | 4.2 Intermediate Representation | ✅ **Reviewed v0.1 — complete** | WPIR node families, lowering/desugaring table, node metadata + dump format, target trait; D-143…D-146 |
+| [`03-infrastructure.md`](03-infrastructure.md) | 4.3 Compiler Infrastructure | ✅ **Reviewed v0.1 — complete** | Diagnostic model + bounded recovery, spans/source maps (`wpx-sourcemap/v1`), deterministic build pipeline + caching, CLI contract; D-147…D-151 |
+| [`04-testing-infrastructure.md`](04-testing-infrastructure.md) | 4.4 Testing Infrastructure | ✅ **Reviewed v0.1 — complete** | Five test layers, corpus fixture formats, coverage obligations (every code/example/production), harness skeleton, benchmark hooks; D-152…D-155 |
 
 **Rules for this directory**
 

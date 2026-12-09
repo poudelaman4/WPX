@@ -1,8 +1,8 @@
 # WPX Compiler Architecture — 4.3 Compiler Infrastructure
 
-**Version:** 0.1 (Draft for Review)
+**Version:** 0.1 (Reviewed — Dec 2026)
 **Phase:** 4 — Compiler Architecture & Infrastructure
-**Status:** 🔨 Draft — awaiting review
+**Status:** ✅ Reviewed (review complete Dec 2026, fixes applied)
 **Governing docs:** `PROJECT_REQUIREMENTS.md` NFR-01…NFR-08 · `05-packages-modules.md` v0.3 (lockfile, composer hardening, determinism) · `06-native-interop.md` v0.2 (registries) · `01-formal-grammar.md` v0.3 (error codes, newline rule) · **`02-semantics.md` v0.1 + Appendix B** · `03-type-rules.md`, `04-security-semantics.md`, `05-compilation-rules.md`, `06-compatibility.md` v0.1 (drafts) · [4.1 Architecture](01-compiler-architecture.md) · [4.2 WPIR](02-wpir.md)
 
 > **What this document is:** the compiler's **infrastructure** — the diagnostic model and parser recovery, source spans and source maps, the build pipeline (lock verification → compile → composer hardening → deterministic assembly), incremental caching, and the CLI/driver contract.
@@ -25,7 +25,7 @@
 | **Objective** | Design diagnostics/recovery, spans/maps, the build pipeline, and caching so Phase 5 builds are deterministic, bounded, and debuggable. |
 | **Deliverables** | D-147…D-151 · diagnostics (§2) · recovery (§3) · spans/maps (§4) · pipeline (§5) · caching (§6) · CLI contract (§7) · traceability/acceptance (§8–§9) |
 | **Dependencies** | ✅ 05 (build rules) · ✅ 3.1 (codes) · ✅ 4.1/4.2 · **produces:** Phase 5.6 diagnostics implementation, Phase 9 CLI/LSP |
-| **Acceptance criteria** | ① every spec error code renders through one model ② recovery is bounded and never emits partial output ③ same locks ⇒ byte-identical `dist/` ④ cache can never change output ⑤ exit-code contract fixed |
+| **Acceptance criteria** | ① every spec error code renders through one model ② recovery is bounded and never emits partial output ③ same locks ⇒ byte-identical `dist/` except the build-summary report ④ cache can never change output ⑤ exit-code contract fixed |
 | **Testing** | Design-level; **untested** until Phase 5.6. Determinism claims are testable obligations (4.4), not measurements. |
 
 ---
@@ -51,14 +51,14 @@ Diagnostic {
 
 Rules:
 
-- **Accumulation:** stages collect diagnostics and continue where recovery allows (§3); across files, all files are processed (4.1 §5). A stage with any `Error` blocks *later* stages for the whole build; `Warning`s (E-WPX210 non-strict, E-WPX211, E-WPX253–258, E-WPX264) never block. Severity escalation exists only where a spec decision grants it (`strict_capabilities`, E-WPX210 → error, 3.4 §4.3).
+- **Accumulation:** stages collect diagnostics and continue where recovery allows (§3); across files, all files are processed (4.1 §5). A stage with any `Error` blocks *later* stages for the whole build; `Warning`s (E-WPX210 non-strict, E-WPX211, E-WPX248, E-WPX249, E-WPX253, E-WPX255, E-WPX257, E-WPX258, E-WPX264, and the warning form of E-WPX267) never block; E-WPX254 and E-WPX256 are **errors** (06 §3.12). Severity escalation exists only where a spec decision grants it (`strict_capabilities`, E-WPX210 → error, 3.4 §4.3).
 - **Ordering:** diagnostics sort by (file registration order, byte offset, code) — deterministic output (4.1 §5).
 - **Printed form (minimum):** `error[E-WPX230]: message` + `  --> file.wpx:12:5` + source-line excerpt with caret span + hint line. A machine-readable JSON mode (`--format json`) emits the record verbatim — Phase 9/LSP consume JSON, humans consume text; both from the same record.
 - **Build summary:** warnings are *also* listed in the build summary file (§5) including the `WPX-WARNING: unverified native code (file:line)` entries (02 §4.1) so `unsafe php` and library scans (E-WPX258) are auditable after the fact.
 
 ## 3. Parser Recovery (D-148)
 
-The lexer never fails hard (its spec errors E-WPX100–110 are diagnostics with the offending token skipped or repaired per 3.1 §8 hints). The parser recovers by **panic-mode synchronization**:
+The lexer never fails hard (its spec errors E-WPX100–119, 113 retired, are diagnostics handled by the recovery rules below; per-code hints live in 3.1 §§3–5 — its §8 is the registry table, not a skip/repair list). The parser recovers by **panic-mode synchronization**:
 
 - On an unexpected token, record the diagnostic (with 3.1's hint where defined), then skip tokens until a **sync point**: a `NEWLINE` at brace-depth ≤ the depth where the failed construct started, or a closing `}` that balances it, or EOF. Synchronization never crosses a construct boundary the parser can name (function/class/model/endpoint braces set their own sync scopes).
 - **Cap:** 50 parse diagnostics per file; at the cap the file is abandoned (one final "too many errors" diagnostic) — other files still process.
@@ -74,17 +74,17 @@ The lexer never fails hard (its spec errors E-WPX100–110 are diagnostics with 
 
 `wpx build` executes, in order (each step's failure is a stage diagnostic; the build stops before assembly on any `Error`):
 
-1. **Load project:** read `wpx.toml` (root app; library roots likewise), verify header↔manifest (E-WPX244), select registry snapshots by declared `requires` (E-WPX267 outside the 3.6 matrix).
-2. **Verify locks:** `wpx.lock` hashes vs pinned WPX sources and `composer.lock` hash (E-WPX243). `--update-lock` is the only path that rewrites locks.
+1. **Load project:** read `wpx.toml` (root app; library roots likewise), verify header↔manifest (E-WPX244), check declared `requires` per 3.6 §6/D-169 (E-WPX267 **error** only below the technical minimum, PHP 8.3/WP 6.5; **warning** above the tested ceiling, PHP 8.5/WP 7.2, or below a moved support-window floor — the build proceeds) and select the WP/PHP/core registry snapshots keyed by version (4.1 §6) against the §4 pair-restricted matrix.
+2. **Verify locks:** `wpx.lock` hashes vs pinned WPX sources and `composer.lock` hash (E-WPX243), and the lock's recorded spec/compiler/registry versions vs the selected snapshots (3.6 §9 — an older compiler refuses a newer lock; migration is forward-only). `--update-lock` is the only path that rewrites locks.
 3. **Resolve graph** (4.1 §5) — imports, artifacts globals (E-WPX251), cycles (E-WPX240).
-4. **Compile** (§3 of 4.1): lex/parse/resolve/check/lower/generate into a staging tree.
+4. **Compile** (§3 of 4.1): lex/parse/resolve/check/lower/generate into a staging tree (`wpx check` stops after lowering — §7).
 5. **Composer:** `composer install --no-scripts --no-interaction --no-plugins` into `vendor/`, namespace-rewrite to `<RootSlug>\Vendor\…`, record `composer audit` output in the build summary (warning, not error, in v0.1 — 05 §3.4). Global-function/constant collisions from rewrites are reported as warnings (05 §3.4 residual risk).
-6. **Assemble** `dist/<slug>/` (3.5 §3 layout): sorted file emission, helpers, autoload map, sourcemap (§4), build summary (`wpx/build-summary.txt`: warnings, audit digest, compiler/spec/registry versions, lock hashes).
-7. **Determinism:** no timestamps or absolute paths inside `dist/`; map iterations sorted; identical locks + sources + compiler version ⇒ identical bytes (test obligation, 4.4).
+6. **Assemble** `dist/<slug>/` (3.5 §3 layout): sorted file emission, helpers, autoload map, sourcemap (§4), build summary (`wpx/build-summary.txt`: warnings, audit digest, compiler/spec/registry versions, lock hashes). The generated registration sequence is preserved in import/declaration order and attached per 3.5 §3/D-165; sorted file emission/autoload order never infers registration order (3.2 §4.3; Appendix B B.5).
+7. **Determinism:** no timestamps or absolute paths inside `dist/`; map iterations sorted; identical locks + sources + compiler version ⇒ identical `dist/` bytes **except `wpx/build-summary.txt`** (test obligation, 4.4; 4.1 §5, 05 §3.4).
 
 ## 6. Caching (D-150 cont.)
 
-Per-stage content-hash cache under `.wpx-cache/` (project-local, never committed): key = `(stage, compiler_version, spec_version, registry_version, input_hashes…)`; value = that stage's output bytes/dump. Rules: lock/manifest changes invalidate by construction (hashes change); cache hits are **invisible** (identical output, which is the determinism requirement); a corrupt/mismatched entry is discarded silently and recomputed. The cache may be deleted at any time with zero semantic effect. (Parallel per-file work, 4.1 §5, fills the cache; it never bypasses §5's verification steps 1–2.)
+Per-stage content-hash cache under `.wpx-cache/` (project-local, never committed): key = `(stage, compiler_version, spec_version, selected WP/PHP/core registry snapshot ids, hash(wpx.lock), hash(composer.lock) where the stage consumes it, input_hashes…)`; value = that stage's output bytes/dump. Rules: lock/manifest/snapshot changes invalidate via those explicit key inputs; cache hits are **invisible** (identical output byte-for-byte — except the build summary, which is regenerated, never served from cache, §5); a corrupt/mismatched entry is discarded silently and recomputed. The cache may be deleted at any time with zero semantic effect. (Parallel per-file work, 4.1 §5, fills the cache; it never bypasses §5's verification steps 1–2.)
 
 ## 7. CLI / Driver Contract (D-151)
 
@@ -93,17 +93,17 @@ Single binary `wpx` (Rust, 4.1 D-138) over a `wpx-driver` library crate:
 | Command | Behaviour |
 |---|---|
 | `wpx build` | full pipeline (§5) → `dist/<slug>/`; exit 0 on success (warnings allowed), 1 on any error diagnostic, 2 on IO/internal failure |
-| `wpx check` | stages 1–4 only (through WPIR lowering), no emission; same exit codes — the CI/LSP fast path |
+| `wpx check` | steps 1–3 plus lex/parse/resolve/check/lower only (no PHP generation, composer, or assembly); same exit codes — the CI/LSP fast path |
 | `wpx build --format json` | diagnostics as JSON records (§2) on stdout; human summary on stderr |
 
-Exit-code contract: **0** success · **1** diagnostics contained errors · **2** driver/internal failure (IO, lock corruption, compiler bug). Phase 9 (scaffolding, watch, LSP) builds on the same driver API; LSP maps `check` diagnostics directly.
+Exit-code contract: **0** success · **1** diagnostics contained errors · **2** driver/internal failure (IO incl. unreadable/malformed lockfile, compiler bug); a lock integrity mismatch is E-WPX243 → exit 1. Phase 9 (scaffolding, watch, LSP) builds on the same driver API; LSP maps `check` diagnostics directly.
 
 ## 8. Traceability
 
 | Infrastructure rule | Source |
 |---|---|
 | Diagnostic codes stable/never reused; hints from spec | 3.1 §8; 3.6 §7 |
-| Warning vs error severities | 3.4 §3 matrix; 06 §5 |
+| Warning vs error severities | 3.4 §3 matrix; 3.6 §6 (E-WPX267 split); 05 §3.8 and 06 §3.12 registries |
 | Parser determinism the recovery respects | 3.1 §9.1 |
 | Lock verification + composer hardening steps | 05 §3.4 |
 | Deterministic output/manifest discipline | 05 §§3.4–3.5; 3.2 §3.4 |
@@ -123,7 +123,7 @@ Exit-code contract: **0** success · **1** diagnostics contained errors · **2**
 | Cache keying/invalidation | ✅ |
 | CLI modes + exit codes | ✅ |
 | Implemented | ❌ **untested** — Phase 5.6 |
-| Reviewed and approved by owner | ❌ not yet |
+| Review complete | ✅ Dec 2026 (owner-authorized; 35 findings across 4.1–4.4 fixed) |
 
 ## Appendix A — Recorded tensions
 

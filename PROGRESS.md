@@ -1,7 +1,7 @@
 # WPX — Progress Tracker
 
 **Last updated:** December 2026
-**Current phase:** Phase 4 — Compiler Architecture & Infrastructure (4.1–4.4 drafted, in review; 3.3–3.6 also in review)
+**Current phase:** Phase 5 — Core Compiler Implementation (starting — 5.1 Lexer and Parser next; Rust toolchain setup pending; Phase 4 reviewed complete, 3.3–3.6 still awaiting owner approval)
 
 > Status legend: `⬜ Not started` · `🔨 In progress` · `✅ Complete` · `🧊 Blocked` · `⏭️ Deferred`
 
@@ -14,7 +14,7 @@
 | 1 | Foundation & Product Definition | 🔨 In progress | 1.1–1.2 done; 1.3/1.4 drafted in `BLUEPRINT.md` |
 | 2 | Language Research & Design | ✅ Complete | 2.1–2.5 approved |
 | 3 | Language Specification | 🔨 In progress | 3.1–3.2 approved; **3.3–3.6 drafted (v0.1) with owner-review fixes applied (D-156…D-170), awaiting approval** — spec v0.1 pending owner sign-off |
-| 4 | Compiler Architecture & Infrastructure | 🔨 In progress | 4.1–4.4 drafted v0.1, in review (design only; no code yet) |
+| 4 | Compiler Architecture & Infrastructure | ✅ Complete | 4.1–4.4 reviewed v0.1 (35 findings fixed Dec 2026; design only, no code yet) |
 | 5 | Core Compiler Implementation | ⬜ Not started | 0% |
 | 6 | WordPress Integration | ⬜ Not started | 0% |
 | 7 | Security & Performance Engineering | ⬜ Not started | 0% |
@@ -22,7 +22,7 @@
 | 9 | Developer Experience & Tooling | ⬜ Not started | 0% |
 | 10 | Validation, Release & Ecosystem | ⬜ Not started | 0% |
 
-**Overall progress: 7 / 50 minor milestones approved (2.1–2.5, 3.1–3.2); 3.3–3.6 drafted with review fixes applied, awaiting owner approval**
+**Overall progress: 11 / 50 minor milestones complete (2.1–2.5, 3.1–3.2, 4.1–4.4 reviewed); 3.3–3.6 drafted with review fixes applied, awaiting owner approval**
 
 ---
 
@@ -93,12 +93,12 @@
 
 | ID | Milestone | Status | Notes |
 |----|-----------|--------|-------|
-| 4.1 | Compiler Architecture | 🔨 In review | `docs/compiler-architecture/01-compiler-architecture.md` v0.1 — D-138…D-142: **Rust core** (D-02 resolved), pipeline lex→parse→resolve→check→WPIR→PHP→assemble, span-carrying AST mirroring 3.1, deterministic module graph, versioned registry inputs, crate layout |
-| 4.2 | Intermediate Representation (WPIR) | 🔨 In review | `02-wpir.md` v0.1 — D-143…D-146: WP-semantic nodes (not PHP text), lowering table (`?`/transaction/conversions/chains→QueryPlan/templates/contexts/persistence ops), typed+scaled+spanned metadata, `wpir-dump/v1`, target trait (PHP only v0.1) |
-| 4.3 | Compiler Infrastructure | 🔨 In review | `03-infrastructure.md` v0.1 — D-147…D-151: diagnostic record + accumulation, bounded parser recovery (no partial output), spans + `wpx-sourcemap/v1` sidecar, deterministic pipeline (lock verify → compile → composer hardening → sorted assembly), content-hash caching, `wpx build/check` + exit codes 0/1/2 |
-| 4.4 | Testing Infrastructure | 🔨 In review | `04-testing-infrastructure.md` v0.1 — D-152…D-155: layers L0–L4 (unit/conformance/snapshots/WP execution/benchmarks), corpus fixture formats with spec traceability, coverage obligations (every code/example/production), harness skeleton (honest zero-assertion), bench hooks |
+| 4.1 | Compiler Architecture | ✅ **Complete (reviewed Dec 2026)** | `docs/compiler-architecture/01-compiler-architecture.md` v0.1 — D-138…D-142: **Rust core** (D-02 resolved), pipeline lex→parse→resolve→check→WPIR→PHP→assemble, span-carrying AST mirroring 3.1, deterministic module graph, versioned registry inputs, crate layout |
+| 4.2 | Intermediate Representation (WPIR) | ✅ **Complete (reviewed Dec 2026)** | `02-wpir.md` v0.1 — D-143…D-146: WP-semantic nodes (not PHP text), lowering table (`?`/transaction/conversions/chains→QueryPlan/templates/contexts/persistence ops), typed+scaled+spanned metadata, `wpir-dump/v1`, target trait (PHP only v0.1) |
+| 4.3 | Compiler Infrastructure | ✅ **Complete (reviewed Dec 2026)** | `03-infrastructure.md` v0.1 — D-147…D-151: diagnostic record + accumulation, bounded parser recovery (no partial output), spans + `wpx-sourcemap/v1` sidecar, deterministic pipeline (lock verify → compile → composer hardening → sorted assembly), content-hash caching, `wpx build/check` + exit codes 0/1/2 |
+| 4.4 | Testing Infrastructure | ✅ **Complete (reviewed Dec 2026)** | `04-testing-infrastructure.md` v0.1 — D-152…D-155: layers L0–L4 (unit/conformance/snapshots/WP execution/benchmarks), corpus fixture formats with spec traceability, coverage obligations (every code/example/production), harness skeleton (honest zero-assertion), bench hooks |
 
-**Dependencies:** Phase 3 documents drafted (3.1–3.2 approved; 3.3–3.6 in review). Architecture ready for Phase 5 on approval.
+**Dependencies:** Phase 3 documents drafted (3.1–3.2 approved; 3.3–3.6 fixes applied, awaiting owner approval — consumed as drafted). Architecture reviewed and ready for Phase 5.
 
 ---
 
@@ -267,3 +267,4 @@ These must be resolved before or during the listed phase.
 | Dec 2026 | **4.3 Compiler Infrastructure v0.1 drafted** — D-147…D-151: diagnostics/recovery, spans/source maps, deterministic build + caching, CLI contract. Awaiting review |
 | Dec 2026 | **4.4 Testing Infrastructure v0.1 drafted** — D-152…D-155: layers L0–L4, corpus fixtures, coverage obligations, harness skeleton. **Phase 4 documents complete as drafts (all in review; no code yet)** |
 | Dec 9 2026 | **Phase 3 review fixes applied (owner: "I wouldn't approve any of them yet")** — 3.1 → **v0.3** (block `permission` production, D-158). 3.2 → **Appendix B errata** (transaction `\Error`/`\Exception` split, envelope `total`, status map, non-fatal hooks, WP action mapping, `get_url_params`, block permission, bool output, Query descriptor). 3.3 → D-156/D-157 (`EndpointOut`, nullable `create`, `post_meta` E-WPX268, `total`, no `bool` output). 3.4 → D-158/D-159/D-160 (block permission, IDOR boundary, non-dying CSRF). 3.5 → D-161…D-168 (`Query` helper + SQL, status map, transaction split, nullability/IS NULL, `save()` hazard/uninstall, WP actions, non-fatal hooks, identifier mangling, `unsafe php` verbatim names). 3.6 → D-169/D-170 (**matrix 8.3–8.5 × WP ≥ 6.5**, E-WPX267 error/warning split, floor raises majors, WP 7.2 facts, multisite refusal, always-on `Requires Plugins:`). **Verification:** `tools/verify-symbols.ps1` → 65/65 on PHP 8.3.37 + WP 7.2; four 3.1/3.2 citations spot-checked (4/4: 3 into 3.2, 1 into 3.1). 3.3–3.6 remain **in review, awaiting owner approval** |
+| Dec 9 2026 | **Phase 4 review completed (owner-authorized)** — 4.1–4.4 audited against Phase 3 (3.1 v0.3, 3.2 Appendix B, 3.3–3.6 fixes D-156…D-170): **35 findings fixed** (4.1:9, 4.2:7, 4.3:10, 4.4:9 — incl. `BlockDecl.permission` D-158, full `EndpointDecl` shape, D-162 transaction split, D-165 registration grouping, E-WPX267 severity split, build-summary determinism exception, severity-aware coverage incl. E-WPX236/267/268, Appendix B fixtures, pair-restricted test matrix). Statuses → ✅ Reviewed complete; **Phase 5 starting** (5.1 Lexer and Parser next; Rust toolchain not yet installed in the Windows session — verified `cargo`/`rustc` absent) |

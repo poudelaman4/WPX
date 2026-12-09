@@ -1,8 +1,8 @@
 # WPX Compiler Architecture — 4.1 Compiler Architecture
 
-**Version:** 0.1 (Draft for Review)
+**Version:** 0.1 (Reviewed — Dec 2026)
 **Phase:** 4 — Compiler Architecture & Infrastructure
-**Status:** 🔨 Draft — awaiting review (Phase 3 drafts 3.3–3.6 also awaiting owner review; this design consumes them as drafted)
+**Status:** ✅ Reviewed (review complete Dec 2026, fixes applied; consumes 3.3–3.6 as drafted — those remain awaiting owner approval)
 **Governing docs:** `BLUEPRINT.md` §1/§5/§7 (five components, D-02 recommendation) · `PROJECT_REQUIREMENTS.md` NFR-01…NFR-08 · `03-syntax-design.md` v0.3.3 · `05-packages-modules.md` v0.3 (imports, lockfile, namespaces, registries inputs) · `06-native-interop.md` v0.2 (registries, token rewriting) · **`01-formal-grammar.md` v0.3** · **`02-semantics.md` v0.1 + Appendix B** · `03-type-rules.md` v0.1 (draft) · `04-security-semantics.md` v0.1 (draft) · `05-compilation-rules.md` v0.1 (draft) · `06-compatibility.md` v0.1 (draft — supported matrix)
 
 > **What this document is:** the **architecture of the WPX compiler** — implementation language, pipeline stages (lexer → parser → AST → name resolution → type/semantic checking → WPIR → PHP generation → artifact assembly), module-graph handling, and registry inputs. It designs Phase 5's implementation; it writes no code and changes no language rule.
@@ -65,12 +65,12 @@ wpx.toml + wpx.lock ──► resolve ──► lex ──► parse ──► re
 | Stage | Input → Output | Spec owned by | Notes |
 |---|---|---|---|
 | **Load/resolve** | project root → module graph (files, imports, packages) | 05 §§3.1–3.4 | lock verification (E-WPX243/244) here; cycles E-WPX240; graph order = §5 |
-| **Lex** | source bytes → token stream + trivia | 3.1 §§3–4 | incl. newline-suppression pass (3.1 §3.7) and the PHP-state mode capturing `RAW_PHP` (§4 of 3.1) — the lexer is the *only* stage that sees raw PHP |
+| **Lex** | source bytes → token stream + trivia | 3.1 §§3–4 | incl. newline-suppression pass (3.1 §3.7) and the PHP-state mode capturing `RAW_PHP` (§4 of 3.1) — the lexer is the only WPX stage that *captures* raw PHP; generation later re-lexes its tokens solely for the 06 §3.3 rewrites (3.1 §4.6) |
 | **Parse** | tokens → AST (per file) | 3.1 §5 | hand-written recursive descent; the grammar is deterministic, mostly LL(2), with the two documented bounded exceptions (3.1 §9.1) — parser structure follows the productions directly |
 | **Name resolution** | ASTs + module graph → resolved AST (symbols bound) | 3.2 §§4/6; 05 §3.2–3.3 | scopes, shadowing, `pub`/visibility (E-WPX221/241/245 families) |
-| **Check** | resolved AST → typed AST + diagnostics | 3.3 (types), 3.2 (semantics), 3.4 (security) | one traversal family, three owners: type errors (230–262), semantic (221–229/237–239), security (263–266, 201/210/212/215…). Warnings collected, never thrown (§8 of 4.3) |
-| **WPIR lowering** | typed AST → WPIR program | **4.2** (this phase) | desugaring per §4.2 of WPIR doc |
-| **PHP generation** | WPIR → `.php` files (3.5 §3 layout) | 3.5 | deterministic emission order (§7 there) |
+| **Check** | resolved AST → typed AST + diagnostics | 3.3 (types), 3.2 (semantics), 3.4 (security) | one traversal family, three owners: type errors (230–236, 259–262), semantic (221–229, 237–239), security (263–266, 201/210/212/215…). Warnings collected, never thrown (4.3 §2) |
+| **WPIR lowering** | typed AST → WPIR program | **4.2** (this phase) | desugaring per §4 of 4.2 (Lowering Table) |
+| **PHP generation** | WPIR → `.php` files (3.5 §3 layout) | 3.5 | deterministic emission order (3.5 §3) |
 | **Assembly** | generated files + vendored helpers + rewritten Composer vendor → `dist/<slug>/` | 3.5 §3; 05 §3.4–3.5 | composer install/rewrite/audit happen here (build driver, 4.3) |
 
 Stages are functions over immutable trees (`AST → TypedAST → WPIR → [PhpFile]`); no stage mutates another's output. A stage that produced *errors* blocks later stages for that build (4.3 §diagnostics) but diagnostics from all files reach the user in one run where recovery allows.
@@ -81,17 +81,17 @@ Stages are functions over immutable trees (`AST → TypedAST → WPIR → [PhpFi
 - **Every node carries a `Span`** `(file_id, byte_start, byte_end)`; line/column are derived from the file's line index (4.3). Identifiers carry their resolved name *after* resolution stage annotates (a side table keyed by node id, keeping AST nodes immutable).
 - **Trivia:** comments and significant newlines are stored per-file as `(span, kind, text)` lists, consumed by the Phase 9 formatter; the parser's newline-suppression (3.1 §3.7) happens in the lexer, so the AST never sees statement terminators.
 - **`unsafe php` bodies are opaque** at AST level: one `UnsafePhp { raw: String, span }` node holding the captured `RAW_PHP` token text. No PHP parsing anywhere in the compiler except the token-rewrite pass at generation (06 §3.3, Phase 5.5).
-- The `?` postfix, `match`, template bodies, and endpoint metadata blocks are ordinary nodes; their *meanings* are attached by resolution/checking, not the parser (3.1 §5.1's semantic-error codes fire in check stage).
+- The `?` postfix, `match`, template bodies, and endpoint metadata blocks are ordinary nodes; their *meanings* are attached by resolution/checking, not the parser (3.1 §5.1's semantic-error codes fire in check stage). A block declaration's `permission` (3.1 v0.3 §5.5 `permission_entry`) is a required-semantic field on its node — absence is E-WPX201 at check (3.4 §9.2, D-158), not a parse error.
 
 ## 5. Module Graph and Determinism (D-141)
 
 - The **module graph** is built by the load stage depth-first in import order from `entry` (05 §3.2, 3.2 §4.3): file inclusion-once, named-vs-bare import semantics, package boundaries, and the artifact-global registry (E-WPX251) are graph-stage concerns.
-- **Per-file lex/parse/check work is independent** (a file's syntax never depends on another file) and may run in parallel (thread pool sized by available parallelism; Phase 5 implementation choice). **Merges are deterministic**: diagnostics are sorted by (registration order of file, span), symbol tables merge in graph order, registrations emit in graph order (3.5 §3). Completion order must be unobservable in output — same inputs + same locks ⇒ byte-identical `dist/` except the build-summary report (05 §3.4).
+- **Per-file lex/parse work is independent** (a file's syntax never depends on another file) and may run in parallel (thread pool sized by available parallelism; Phase 5 implementation choice); **checking** may run in parallel only after whole-package symbol tables have been built and merged in graph order (next bullet). **Merges are deterministic**: diagnostics are sorted by (registration order of file, span), symbol tables merge in graph order, registrations emit in graph order (3.5 §3). Completion order must be unobservable in output — same inputs + same locks ⇒ byte-identical `dist/` except the build-summary report (05 §3.4).
 - Cross-file checking (resolution, types of imported declarations) consumes whole-package symbol tables (3.2 §4.1 package scope), built in graph order.
 
 ## 6. Registries as Build Inputs (D-142)
 
-- The compiler **embeds** generated registry snapshots (`registry/wp-<ver>.toml`, `registry/php-<ver>.toml`, core-capability lists — 06 §3.5, 3.4 §4.2) keyed by WP/PHP version. Which snapshot applies is selected from the project's declared `requires` against the 3.6 matrix; a floor below the technical minimum ⇒ E-WPX267 error, above the tested ceiling ⇒ E-WPX267 warning (3.6 §6).
+- The compiler **embeds** generated registry snapshots (`registry/wp-<ver>.toml`, `registry/php-<ver>.toml`, core-capability lists — 06 §3.5, 3.4 §4.2) keyed by WP/PHP version. Which snapshot applies is selected from the project's declared `requires` against the 3.6 matrix (§4 pair rule restricts supported (WP, PHP) pairs); the E-WPX267 severities owned by 3.6 §6/D-169 apply — **error** only below the technical minimum (PHP 8.3 / WP 6.5), **warning** above the tested ceiling (PHP > 8.5 / WP > 7.2) or below a later moved support-window floor.
 - Registry *generation* (from `wordpress-stubs`/reflection + human audit, 06 §3.5 D-53/D-55) is a **separate maintainer tool**, not a compiler stage and not a per-project step. Project `[allowlists]` (05 §3.1) request generated *unverified* signatures from the shipped stubs corpus at build time (E-WPX254 when untypable, 06 §3.5).
 - Registry versions are recorded in `wpx.lock` (3.6 §9) so two builds with the same lock use the same signatures.
 
@@ -152,13 +152,13 @@ Crate boundaries follow pipeline stages so contributors touch one stage at a tim
 | Registry consumption model | ✅ |
 | Crate layout target | ✅ |
 | Implemented / measured | ❌ **untested** — design precedes code (Phase 5) |
-| Reviewed and approved by owner | ❌ not yet (owner reviewing later) |
+| Review complete | ✅ Dec 2026 (owner-authorized; 35 findings across 4.1–4.4 fixed) |
 
 ## Appendix A — Issues found in earlier docs (recorded)
 
 1. **BLUEPRINT §7 left D-02 to a "Phase 1.4 feasibility study" that never produced a separate document.** 4.1 discharges it by decision record (§2) instead of inventing a study after the fact. If the owner wants Go/TS, D-138 is the single decision to revisit — everything downstream assumes only "native compiled core + single binary".
 2. **BLUEPRINT §6's "v0.1 approved" definition says PHP 8.1+** — superseded by 3.6's matrix (PHP 8.1 EOL Dec 2025). The §6 checklist's *shape* (sample plugin, security review, file:line errors) is preserved; the version floor is 3.6's.
-3. **05/06 registry generation was specified as process, with no compiler-side consumption design until now.** §6 closes that gap (embedded versioned snapshots selected by declared requires); the generator tool itself is Phase 6 work per 06's own deferrals.
+3. **05/06 registry generation was specified as process, with no compiler-side consumption design until now.** §6 closes that gap (embedded versioned snapshots selected by declared requires); the generator tool itself is placed in Phase 6 by the later Phase 3 docs (3.4 §16; 3.6 §12) — note 06 §7 originally slated "Registry generator + CI + `function_exists` checks" for Phase 3, so the Phase 6 placement supersedes that earlier destination (recorded tension, not silently resolved).
 
 ---
 
