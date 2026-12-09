@@ -3,7 +3,9 @@
 **Version:** 0.1 (Approved)
 **Phase:** 3 — Language Specification
 **Status:** ✅ Approved (v0.1 approved by owner as drafted)
-**Base:** Style C (**Natural**) · **Governing docs:** `01-language-philosophy.md` v0.3 (approved) · `02-syntax-exploration.md` v0.6 (evidence) · `03-syntax-design.md` v0.3.3 (approved — construct meaning, endpoints, lifecycle) · `04-type-system.md` v0.3 (approved — values, nullability, queries, equality) · `05-packages-modules.md` v0.3 (approved — imports, module level, lifecycle ownership) · `06-native-interop.md` v0.2 (approved — `unsafe php`, adapters) · **`01-formal-grammar.md` v0.2 (approved — syntax)**
+**Base:** Style C (**Natural**) · **Governing docs:** `01-language-philosophy.md` v0.3 (approved) · `02-syntax-exploration.md` v0.6 (evidence) · `03-syntax-design.md` v0.3.3 (approved — construct meaning, endpoints, lifecycle) · `04-type-system.md` v0.3 (approved — values, nullability, queries, equality) · `05-packages-modules.md` v0.3 (approved — imports, module level, lifecycle ownership) · `06-native-interop.md` v0.2 (approved — `unsafe php`, adapters) · **`01-formal-grammar.md` v0.3 (approved — block `permission` production)**
+
+> **Errata pointer:** approved text is unchanged. Where a Phase 3 review refinement contradicts a row below, **Appendix B** supersedes that row (it does not reopen the milestone). Read Appendix B alongside §§4, 8–12.
 
 > **What this document is:** the **normative semantics** of WPX v0.1 — what every approved construct *means*, in what order it evaluates, what a declaration does at load versus at request time, how scopes and bindings work, how the endpoint pipeline runs, how queries and persistence behave, and the semantic checks the grammar deliberately leaves out. It resolves the items 3.1 deferred: path-parameter binding/typing (D-72), template v0.1 limits (D-74), the canonical `validate` spelling, and the semantic gaps recorded in 3.1 §11.
 >
@@ -32,7 +34,7 @@
 |-------|---------|
 | **Objective** | Define what every approved WPX v0.1 construct means and how it executes or compiles, resolve the semantic items 3.1 deferred, and define the semantic checks/error codes needed for a compiler to accept or reject a program deterministically. |
 | **Deliverables** | D-76…D-89 · execution model (§3) · declarations vs. runtime (§4) · evaluation order and short-circuit (§5) · scopes/bindings/assignment (§6) · functions/control flow/`match` (§7) · `Result`/`?`/`transaction` (§8) · models/queries/persistence (§9) · endpoints/path params/`params`/pipeline (§10) · hooks/filters (§11) · admin/blocks/templates (§12) · `unsafe php` semantics (§13) · canonical `validate` spelling (§14) · semantic error registry (§15) · valid examples and failure matrix (§16–§17) · traceability (§18) · deferrals (§19) · acceptance (§20) · Appendix A |
-| **Dependencies** | ✅ 01 v0.3 · ✅ 02 v0.6 · ✅ 03 v0.3.3 · ✅ 04 v0.3 · ✅ 05 v0.3 · ✅ 06 v0.2 · ✅ 3.1 v0.2 · **produces:** 3.3 Type Rules, 3.4 Security Semantics, 3.5 Compilation Rules, 3.6 Compatibility Rules, Phase 4.1 architecture, Phase 5 compiler, Phase 6 runtime |
+| **Dependencies** | ✅ 01 v0.3 · ✅ 02 v0.6 · ✅ 03 v0.3.3 · ✅ 04 v0.3 · ✅ 05 v0.3 · ✅ 06 v0.2 · ✅ 3.1 v0.3 · **produces:** 3.3 Type Rules, 3.4 Security Semantics, 3.5 Compilation Rules, 3.6 Compatibility Rules, Phase 4.1 architecture, Phase 5 compiler, Phase 6 runtime |
 | **Acceptance criteria** | ① every construct in 03 §3–§4 and every import/visibility rule in 05 §3.2–§3.3 has a defined meaning ② 3.1 §11's semantic deferrals are resolved or explicitly re-deferred with a destination ③ evaluation order, scope rules, registration order, and endpoint pipeline are deterministic ④ path parameters and `params` binding are fully specified ⑤ query/model/persistence meaning is complete enough to implement ⑥ every new error code is single-meaning and outside existing ranges ⑦ valid examples trace to approved docs; the failure matrix exercises each new code ⑧ citations are by section ID only ⑨ no new language surface is added |
 | **Testing** | Semantics are checked by **inspection and traces** against 03/04/05/06 and 3.1 (no compiler exists yet). Walk §5's evaluation-order traces, §6's scope traces, §8's transaction trace, §10's pipeline trace, §12's template trace, and §16's examples; run the §17 failure matrix by hand. Design-level claims remain **untested** until Phase 5 (compiler) and Phase 7 (benchmarks). No claim of "verified by execution" is made. |
 
@@ -63,7 +65,7 @@
 
 | ID | Decision | Chosen | Where |
 |----|----------|--------|-------|
-| D-76 | Evaluation order and short-circuit | **strict left-to-right, each operand once; `&&`/`||` short-circuit; `??` lazy and right-associative; no reordering/memoisation** | §5 |
+| D-76 | Evaluation order and short-circuit | **strict left-to-right, each operand once; `&&`/`\|\|` short-circuit; `??` lazy and right-associative; no reordering/memoisation** | §5 |
 | D-77 | Scopes and bindings | **lexical block scopes; nested shadowing allowed; same-scope redeclaration error; parameters/loop/match/row bindings are fresh and mutable; module bindings package-scoped; endpoint-provided locals immutable; `_` binds nothing** | §6 |
 | D-78 | Path parameters | **`{name}` binds an immutable `string` local; one non-empty path segment; no regex paths; conversion explicit; duplicate/collision errors** | §10.3 |
 | D-79 | `params` binding | **typed request locals from WP `get_param`; only types with a conversion intrinsic; missing → default/`null`/400; malformed → 400; no `page`/`per_page` when `paginate` owns them** | §10.4 |
@@ -1172,6 +1174,28 @@ Each row is checked by inspection against the productions and the decisions abov
 13. **`where` predicates use SQL comparison, not WPX `==`.** 03 §4.3 says field-reference comparisons compile to SQL; SQL collation/case rules can differ from WPX's value equality (04 §3.4). This is a **named difference**, documented here; 3.5 defines the exact SQL.
 14. **Block attributes without defaults.** 3.2 treats them as boundary assertions (like hook parameters) and does not invent a zero value; the guard/required policy is 3.4. The approved capstone attribute has a default, so the common case is unambiguous.
 15. **No claim of zero contradictions or verified execution.** The approved docs contain the illustrative sketches above; 3.2 records them. All semantic claims are design-level and untested until a compiler exists (Phase 5) and benchmarks run (Phase 7).
+
+---
+
+## Appendix B — Phase 3 review errata (informative; supersedes only the rows named)
+
+> This appendix records refinements agreed during the Phase 3 review of 3.3–3.6. It does **not** reopen this approved milestone: the approved text stands except where a row below explicitly supersedes it. Each item names the section it adjusts and the owning milestone that now fixes the detail.
+
+| # | Section adjusted | Superseded reading | Corrected reading (owner) |
+|---|---|---|---|
+| B.1 | §8.4, Appendix A.5 | "A thrown PHP exception … return `failure(\"transaction_failed\", message)` (Result context) or rethrow" — one catch, message exposed | **Instruments are split by class (3.5 D-162):** `\Error` (incl. E-WPX236 division) and any non-`\Exception` `\Throwable` ⇒ rollback then **rethrow unchanged**; `\Exception` ⇒ rollback, **log**, then in a `Result`/endpoint context return the fixed generic `failure(\"transaction_failed\", \"The transaction could not be completed.\")`, and in a non-`Result` context **rethrow** the original exception. No exception message reaches the client. |
+| B.2 | §10.7 | envelope `{ items, page, per_page }` | The `paginate:` envelope also carries **`total: int`** — the unpaginated row count (3.3 §11.5; 3.5 §8). |
+| B.3 | §10.7 | `failure` reaches the boundary as a REST error; status selection delegated to 3.5 | **Status mapping is fixed (3.5 D-161):** `validation_failed`→400, pipeline permission/CSRF→403, `not_found`→404, `db_error`/`transaction_failed`→500, any other user code→400; success 200. |
+| B.4 | §11.2 | A mistyped hook/filter argument is a boundary `TypeError` | **Non-fatal (3.5 D-166):** an action logs and skips; a filter logs and returns its first argument unchanged. The callback contract survives a bad third-party argument. |
+| B.5 | §4.3 | "Registrations take effect at load" as direct calls | The **side-effect order** is unchanged (depth-first import order, declaration order), but registration is **attached to WordPress actions** (3.5 D-165): REST → `rest_api_init`; post types + blocks → `init` priority 9; admin pages → `admin_menu` priority 9; declared hooks/filters add directly. |
+| B.6 | §10.3 | path parameters read like other request parameters | Path placeholders come from **`WP_REST_Request::get_url_params()`**, not `get_param()` — WP's parameter order (JSON → POST → GET → URL → defaults) would otherwise let a query value shadow `{id}` (3.5 D-160/§8). Still an immutable `string`. |
+| B.7 | §12.2, Appendix A.14 | Blocks have no permission surface; only attribute guards | **Every block requires `permission: public` or `permission: capability(\"…\")`** (3.4 D-158; grammar 3.1 v0.3 §5.5). Missing ⇒ E-WPX201; the render callback checks the capability. Attribute guards are unchanged and still follow the missing/mistyped policy. |
+| B.8 | §12.3 | template output may be `bool` | **`bool` is not renderable** (3.3 §14.3; 3.4 §8.3): `string(bool)` does not exist. Render a string (`if flag { \"Yes\" } else { \"No\" }`); `bool` remains valid in JSON serialization. |
+| B.9 | §9.4 / §9.6 | `Query<T>` is a pure compile-time description with no runtime value | **`Query<T>` has a runtime descriptor** (3.5 D-163): a stored query is a value and re-evaluates per evaluation position, now via the vendored `Query` class and `Model::fetch`/`Model::count`. A `post_meta` model has **no query/chain/lock surface** — `T.all()`, a chain, or `T.lock(id)` is **E-WPX268** (3.3 §11.3; 3.5 §9/§10). |
+| B.10 | §12.1 / §12.2 | (no conflict) | Block example in 3.1 now declares `permission: public`; admin pages still require `capability(...)` (3.4 §9.1). Recorded for consistency, not a change to 3.2 text. |
+| B.11 | §9.3.1 step 3, Appendix A.11 | Omitted fields must have `default:`/`auto:`; a nullable field with neither is **E-WPX216** | A nullable field (`T?`) with no default/auto is **fillable with `null`** on `create` (3.3 D-157): the column is `NULL`-able (3.5 §10.1), so omission is well-defined. All other omitted fields still require `default`/`auto` (E-WPX216). |
+
+**Still open from Appendix A:** A.8 (broader `params` types), A.10 (header field set), A.11 (model structural rules; nullable fill superseded by B.11), A.12 (query-chain edges) are unchanged 3.2 decisions, not errata. A.3 (`auto` create-time only), A.4 (path params are `string`), A.5 (superseded by B.1), A.14 (superseded by B.7) remain recorded. Nothing here adds language surface: B.1–B.11 are generation/runtime/type details owned by 3.3/3.4/3.5; B.7 is the 3.1 v0.3 grammar addition already approved by the review.
 
 ---
 

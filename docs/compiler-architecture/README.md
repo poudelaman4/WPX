@@ -3,7 +3,7 @@
 **Version:** 0.1 (in progress)
 **Phase:** 4 — Compiler Architecture & Infrastructure
 **Deliverable:** `Compiler Architecture Document` + test harness skeleton
-**Base:** Style C (**Natural**) · **Governing docs:** `BLUEPRINT.md`, `PROJECT_REQUIREMENTS.md`, `docs/language-design/03`–`06` (approved), `docs/language-spec/01`–`02` (approved) + `03`–`06` (drafts in review)
+**Base:** Style C (**Natural**) · **Governing docs:** `BLUEPRINT.md`, `PROJECT_REQUIREMENTS.md`, `docs/language-design/03`–`06` (approved), `docs/language-spec/01` (v0.3) + `02` (v0.1 + Appendix B) approved, `03`–`06` (v0.1 drafts, review fixes applied; awaiting approval)
 
 This directory holds the Phase 4 design. Each file is one Phase 4 milestone; the architecture is ready for implementation when this phase is approved (implementation itself is Phase 5).
 

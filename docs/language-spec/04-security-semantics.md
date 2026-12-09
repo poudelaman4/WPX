@@ -3,13 +3,13 @@
 **Version:** 0.1 (Draft for Review)
 **Phase:** 3 — Language Specification
 **Status:** 🔨 Draft — awaiting review (Phase 3 drafts completed for later owner review; not approved)
-**Base:** Style C (**Natural**) · **Governing docs:** `01-language-philosophy.md` v0.3 (approved — S-1…S-5) · `02-syntax-exploration.md` v0.6 (evidence — §4.3 CSRF/mass-assignment, §4.4 capabilities, Scenario 11 escaping) · `03-syntax-design.md` v0.3.3 (approved — D-11/D-13 security defaults, endpoint/admin/block constructs) · `04-type-system.md` v0.3 (approved) · `05-packages-modules.md` v0.3 (approved — manifest, allowlists, gates) · `06-native-interop.md` v0.2 (approved — adapters, guards, `unsafe php` diagnostics) · **`01-formal-grammar.md` v0.2 (approved)** · **`02-semantics.md` v0.1 (approved — pipeline §10.2, scopes)** · `03-type-rules.md` v0.1 (draft in review — boundary typing §15)
+**Base:** Style C (**Natural**) · **Governing docs:** `01-language-philosophy.md` v0.3 (approved — S-1…S-5) · `02-syntax-exploration.md` v0.6 (evidence — §4.3 CSRF/mass-assignment, §4.4 capabilities, Scenario 11 escaping) · `03-syntax-design.md` v0.3.3 (approved — D-11/D-13 security defaults, endpoint/admin/block constructs) · `04-type-system.md` v0.3 (approved) · `05-packages-modules.md` v0.3 (approved — manifest, allowlists, gates) · `06-native-interop.md` v0.2 (approved — adapters, guards, `unsafe php` diagnostics) · **`01-formal-grammar.md` v0.3 (approved — block permission)** · **`02-semantics.md` v0.1 (approved — pipeline §10.2, scopes; Appendix B errata)** · `03-type-rules.md` v0.1 (draft in review — boundary typing §15)
 
 > **What this document is:** the **normative security semantics** of WPX v0.1 — which checks run at compile time and which at runtime, capability resolution and deny-by-default, the CSRF context matrix, the sanitizer whitelist and `validate` evaluation, mass-assignment protection, output-escaping contexts (text/attribute/URL, `link()`, `raw()`, the `escape.*` wrappers), admin/block/hook security surfaces, block-attribute guards, query/write injection rules, and the `unsafe php`/library reporting rules. It resolves the items 3.2/3.3 deferred here.
 >
 > **What it is not:** construct meanings and pipeline order (**3.2**), type checking (**3.3**), WP-function-level generation mechanics (**3.5**), supported versions (**3.6**). Where a rule belongs to another milestone, this document cites it instead of deciding it twice.
 
-> **v0.1 draft note (decisions taken here, D-104…D-116):**
+> **v0.1 draft note (decisions taken here, D-104…D-116; Phase 3 review fixes D-158–D-160):**
 > 1. **Five operations stay separate** (S-2): authorization ≠ CSRF ≠ sanitization ≠ validation ≠ escaping; §3 tabulates which milestone owns each check and when it runs (D-104).
 > 2. **Capabilities resolve against the versioned core list**; unknown ⇒ E-WPX210 *warning*, escalated to an error by `strict_capabilities = true` in the root manifest's `[build]` table (D-105).
 > 3. **CSRF is per-context** (`core`/`form`/`ajax`/`custom` + `action`); invalid combinations and duplicate security declarations are E-WPX266; missing declaration on a mutating method is E-WPX215 (D-106).
@@ -17,9 +17,11 @@
 > 5. **Mass assignment is structural:** only `validated()` keys can reach a model write from a request; `input()` flowing *directly* into a model call is E-WPX212 at compile time (indirect flows are a documented v0.1 limitation) (D-108).
 > 6. **Escaping is by output context** — HTML text, HTML attribute, URL — with `link(x)` defined as URL-escaped text output, and the `escape.html`/`escape.url`/`escape.html_post` wrappers defined as plain-string functions with no taint tracking (D-109).
 > 7. **`raw(x)` is the visible opt-out and warns (E-WPX264)**; expressions in `<script>`/`<style>` children or `on*` attributes have no v0.1 context and are E-WPX265 (D-110).
-> 8. **Admin pages require a `capability(...)` permission** (missing E-WPX201, `public` E-WPX266); blocks have no permission surface and get a defined attribute-guard policy instead; hooks/filters get no WPX gate (D-111).
+> 8. **Admin pages require a `capability(...)` permission** (missing E-WPX201, `public` E-WPX266); **blocks require an explicit `permission:` (`public` or `capability(...)`; missing ⇒ E-WPX201)** and get a defined attribute-guard policy; hooks/filters get no WPX gate (D-111, D-158).
 > 9. **Queries/writes are injection-safe by construction:** values are bound parameters, identifiers come only from the schema; the model `validate` invariant runs on every write (D-113).
 > 10. **`unsafe php` in templates warns E-WPX257; library `unsafe php` is reported at build (E-WPX258 heuristic)** — restated as security rules (D-113).
+> 11. **Object-level authorization (IDOR) is a named v0.1 boundary:** `permission`/CSRF guard the *endpoint*, not individual rows; WPX generates no per-row ownership check (D-159).
+> 12. **CSRF verification is non-dying:** `form`/`ajax`/`custom` generate `wp_verify_nonce(...)` and a **403 `WP_Error`**, never `check_admin_referer`/`check_ajax_referer` (which `wp_die`) (D-160).
 
 ---
 
@@ -28,8 +30,8 @@
 | Field | Content |
 |-------|---------|
 | **Objective** | Define WPX v0.1's security semantics completely: every security check, its phase (compile/build/runtime), its code, and its failure behaviour — formalizing 01 §6 (S-1…S-5), 02 §4.3–§4.5, and 03 D-11/D-13 against the approved pipeline (3.2 §10.2). |
-| **Deliverables** | D-104…D-116 · check/phase matrix (§3) · capability resolution (§4) · CSRF matrix (§5) · sanitizers + `validate` evaluation (§6) · mass assignment (§7) · escaping contexts + wrappers + `raw()` (§8) · admin/block/hook surfaces + attribute guards (§9) · query/write rules (§10) · `unsafe php`/library reporting (§11) · error registry (§12) · examples + failure matrix (§13–§14) · traceability (§15) · deferrals (§16) · acceptance (§17) · Appendix A |
-| **Dependencies** | ✅ 01 v0.3 · ✅ 02 v0.6 · ✅ 03 v0.3.3 · ✅ 04 v0.3 · ✅ 05 v0.3 · ✅ 06 v0.2 · ✅ 3.1 v0.2 · ✅ 3.2 v0.1 · 🔨 3.3 v0.1 (draft) · **produces:** 3.5 Compilation Rules (generation of the checks defined here), Phase 7 security engineering |
+| **Deliverables** | D-104…D-116 + D-158–D-160 · check/phase matrix (§3) · capability resolution (§4) · CSRF matrix (§5) · sanitizers + `validate` evaluation (§6) · mass assignment (§7) · escaping contexts + wrappers + `raw()` (§8) · admin/block/hook surfaces + block permission + attribute guards (§9) · query/write rules (§10) · `unsafe php`/library reporting (§11) · error registry (§12) · examples + failure matrix (§13–§14) · traceability (§15) · deferrals (§16) · acceptance (§17) · Appendix A |
+| **Dependencies** | ✅ 01 v0.3 · ✅ 02 v0.6 · ✅ 03 v0.3.3 · ✅ 04 v0.3 · ✅ 05 v0.3 · ✅ 06 v0.2 · ✅ 3.1 v0.3 · ✅ 3.2 v0.1 · 🔨 3.3 v0.1 (draft) · **produces:** 3.5 Compilation Rules (generation of the checks defined here), Phase 7 security engineering |
 | **Acceptance criteria** | ① every security check deferred by 3.2/3.3 has a defined phase, code, and failure behaviour ② the five operations (S-2) are never conflated ③ deny-by-default covers endpoints **and** admin pages ④ escaping contexts are exhaustive for v0.1 templates (no output position is undefined) ⑤ new codes are single-meaning and non-colliding ⑥ citations by section ID only ⑦ no new language surface (the one new config key, `strict_capabilities`, is manifest data, not syntax — §4.3) |
 | **Testing** | Checked by **inspection** against 01/02/03/06 and 3.2's pipeline; traces in §13–§14. No compiler, WordPress install, or test suite exists yet — all claims **untested** until Phase 5/7. |
 
@@ -53,7 +55,7 @@
 
 ---
 
-## 2. Decision Log — D-104 … D-116
+## 2. Decision Log — D-104 … D-116, D-158 … D-160
 
 | ID | Decision | Chosen | Where |
 |----|----------|--------|-------|
@@ -64,12 +66,15 @@
 | D-108 | Mass assignment | **`validated()` is the only request→model path; direct `input()`→model-call flow is compile-time E-WPX212; indirect flows untracked in v0.1 (documented limitation)** | §7 |
 | D-109 | Escaping contexts | **text/attribute/URL contexts (§8.1); `link(x)` = URL-escaped text; `escape.html/url/html_post` are plain-string wrappers, no taint tracking** | §8 |
 | D-110 | `raw()` + unsupported contexts | **`raw(x)` warns E-WPX264 (still compiles); expression output inside `<script>`/`<style>` or `on*` attributes is E-WPX265** | §8.4 |
-| D-111 | Deny-by-default surfaces | **endpoints: `permission` required (E-WPX201); admin pages: `capability(...)` required, `public` forbidden (E-WPX266); blocks/hooks/filters: no gate, defined instead (§9)** | §9 |
+| D-111 | Deny-by-default surfaces | **endpoints: `permission` required (E-WPX201); admin pages: `capability(...)` required, `public` forbidden (E-WPX266); blocks: `permission` required (§9.2); hooks/filters: no gate, defined instead** | §9 |
 | D-112 | Attribute guards | **present-and-well-typed ⇒ value; absent/mistyped ⇒ declared default if any, else the render aborts with empty output (no invented zero)** | §9.2 |
 | D-113 | Query/write injection | **bound parameters for all values; identifiers only from schema; `order` direction is the `Order` enum only; model `validate` re-checked on every write** | §10 |
 | D-114 | `unsafe php` reporting | **template position ⇒ E-WPX257 warning; library occurrences listed in the build summary + E-WPX258 heuristic scan (06/05 restated)** | §11 |
 | D-115 | Failure behaviour | **403 authorization/CSRF, 400 validation/params (3.2 §10.2 order); a failing check never reaches later pipeline steps; warnings never block a build unless strict mode says so** | §3–§5 |
 | D-116 | Security codes | **E-WPX263 (unknown sanitizer), 264 (`raw()` warning), 265 (unsupported output context), 266 (invalid security declaration); 201/210/212/214/215 formalized in place** | §12 |
+| D-158 | Block permission | **every `block` declares `permission: public` or `permission: capability("…")`; absent ⇒ E-WPX201; `public` is the explicit viewing opt-in; a capability is checked in the render callback (`current_user_can`)** | §9.2; grammar in 3.1 v0.3 |
+| D-159 | Object-level authorization (IDOR) | **`permission`/CSRF are endpoint-level; WPX generates no per-row ownership/authorization check; developers must scope queries by the current user and check object ownership explicitly — a named v0.1 boundary, not a silent gap** | §4.4 |
+| D-160 | Non-dying CSRF | **`form`/`ajax`/`custom` generate `wp_verify_nonce(nonce, action)` and return a 403 `WP_Error` on failure; no `check_admin_referer`/`check_ajax_referer` (they `wp_die`, break REST clients, and read `$_REQUEST`)** | §5 |
 
 **Cost classification:** the CSRF matrix (D-106), escaping contexts (D-109/D-110), guard policy (D-112), and deny-by-default surfaces (D-111) are **locked** — they shape generated code and user programs. The sanitizer stage names (D-107) and new codes (D-116) are **formalization-only** within the evidenced set. `strict_capabilities` (D-105) is manifest configuration, not language syntax.
 
@@ -85,20 +90,22 @@ Pipeline order is 3.2 §10.2 (core auth → `permission` → `csrf` → `params`
 | C2 | `permission` capability resolves (core list) | compile | unknown ⇒ **E-WPX210** warning; error iff strict (§4) |
 | C3 | Mutating endpoint declares `csrf`; combo valid; no duplicate security entries | compile | missing ⇒ **E-WPX215**; invalid combo ⇒ **E-WPX266** |
 | C4 | Admin page declares `capability(...)` (not `public`, not absent) | compile | absent ⇒ **E-WPX201**; `public` ⇒ **E-WPX266** |
-| C5 | `sanitize` stage names are in the whitelist (§6); keys ⊆ `validate` | compile | unknown stage ⇒ **E-WPX263**; orphan key ⇒ E-WPX239 (3.2 §10.6) |
-| C6 | Direct `input()` → model-call flow (§7) | compile | **E-WPX212** |
-| C7 | `raw(x)` in a template | compile | **E-WPX264 warning** (compiles) |
-| C8 | Expression in `<script>`/`<style>`/`on*` context (§8.4) | compile | **E-WPX265** |
-| C9 | `unsafe php` in a template/output position | compile | **E-WPX257 warning** (compiles) (06 §5) |
-| C10 | Unverified native symbol; library `unsafe php` scan | compile/build | **E-WPX211** warning; **E-WPX258** warning + build summary (06/05) |
+| C5 | Block declares `permission` (`public` or `capability(...)`) | compile | absent ⇒ **E-WPX201**; unknown capability ⇒ **E-WPX210** warning / strict error (§4.2) |
+| C6 | `sanitize` stage names are in the whitelist (§6); keys ⊆ `validate` | compile | unknown stage ⇒ **E-WPX263**; orphan key ⇒ E-WPX239 (3.2 §10.6) |
+| C7 | Direct `input()` → model-call flow (§7) | compile | **E-WPX212** |
+| C8 | `raw(x)` in a template | compile | **E-WPX264 warning** (compiles) |
+| C9 | Expression in `<script>`/`<style>`/`on*` context (§8.4) | compile | **E-WPX265** |
+| C10 | `unsafe php` in a template/output position | compile | **E-WPX257 warning** (compiles) (06 §5) |
+| C11 | Unverified native symbol; library `unsafe php` scan | compile/build | **E-WPX211** warning; **E-WPX258** warning + build summary (06/05) |
 | R1 | `permission` capability check | runtime (in `permission_callback`) | fail ⇒ **403** |
-| R2 | CSRF verification for the declared context | runtime | fail ⇒ **403** |
+| R2 | CSRF verification for the declared context (non-dying) | runtime | fail ⇒ **403** `WP_Error`, never `wp_die` (§5) |
 | R3 | `sanitize` stages, then `validate` on sanitized values (collect-all) | runtime | any field error ⇒ **400** with per-field messages |
 | R4 | Admin-page capability (menu registration + content guard) | runtime | fail ⇒ WordPress access denied / **403** guard (§9.1) |
-| R5 | Model `validate` invariant on every write (`create`/`save`) | runtime | fail ⇒ `Result` failure, **no write occurs** (3.2 §9.2) |
-| R6 | Output escaping per context (§8) | runtime (generated) | no failure mode — escaping is total; misuse is C7/C8 at compile |
+| R5 | Block `permission` capability (render callback) | runtime | fail ⇒ render aborts with `""` / WordPress denies (§9.2) |
+| R6 | Model `validate` invariant on every write (`create`/`save`) | runtime | fail ⇒ `Result` failure, **no write occurs** (3.2 §9.2) |
+| R7 | Output escaping per context (§8) | runtime (generated) | no failure mode — escaping is total; misuse is C8/C9 at compile |
 
-Warnings (C2-non-strict, C7, C9, C10) **never block a build**; they are printed in the build summary with file:line (S-3/S-4). `strict_capabilities` affects C2 only.
+Warnings (C2-non-strict, C5-unknown-capability, C8, C10, C11) **never block a build**; they are printed in the build summary with file:line (S-3/S-4). `strict_capabilities` affects C2/C5 only.
 
 ---
 
@@ -117,6 +124,16 @@ A capability string resolves iff it is in the **core list** for the declared Wor
 
 The root manifest's `[build]` table may set `strict_capabilities = true` (05 §3.1 manifest shape; configuration, not syntax). In strict mode an unresolved capability is a **build error** (same code E-WPX210, error severity). Libraries cannot set it (root-only, like allowlists, 05 D-45).
 
+### 4.4 Object-level authorization (IDOR) — a named v0.1 boundary (D-159)
+
+`permission` and CSRF are **endpoint-level** checks. They answer "may this user call this route?", not "may this user read/write *this* row?". WPX v0.1 generates **no per-row ownership or capability check** and adds no implicit `WHERE owner_id = <current user>` clause. This is deliberate and stated, not papered over:
+
+- A `GET "/students/{id}"` endpoint with `permission: capability("edit_posts")` lets any editor read *any* student id the query returns. If rows are per-user, the developer must scope the query (e.g. `.where(Student.owner_id == current_user_id)`), or `find` then compare `instance.owner_id` to the current user and return a failure, before serializing.
+- A `create`/`save` that binds a client-supplied foreign key (e.g. `course_id` from `params`) is the developer's authorization decision; WPX validates the *shape*, not the *relationship*.
+- The `validated()` mass-assignment rule (§7) protects *which fields* a client may write; it does **not** protect *which object*.
+
+The generated code is honest about this: there is no hidden "current user owns it" magic to audit. Deeper dataflow/authorization analysis is deferred to Phase 7 static security analysis and a post-v0.1 capability/ownership surface (if a driving example justifies one — that would be a reviewed language change, not a generation tweak). Security review of every endpoint must include its object-level policy.
+
 ---
 
 ## 5. CSRF (D-106)
@@ -126,11 +143,11 @@ The root manifest's `[build]` table may set `strict_capabilities = true` (05 §3
 | Declaration | `action:` | Generated verification (mechanics: 3.5) |
 |---|---|---|
 | `csrf: core` | **forbidden** (E-WPX266 if present) | none added — WordPress core verifies `X-WP-Nonce` for cookie-authenticated REST requests, and Application Password / Basic-auth clients legitimately send no nonce; WPX emits an explanatory comment and adds **no redundant check** (02 §4.3) |
-| `csrf: form` | optional (default `-1` semantics) | `check_admin_referer(action)` — admin-form submissions |
-| `csrf: ajax` | **required** (E-WPX266 if absent) | `check_ajax_referer(action)` — admin-ajax submissions |
-| `csrf: custom` | **required** (E-WPX266 if absent) | `check_admin_referer(action)` with the developer's declared action name — the developer defends the scheme; WPX verifies the declared nonce (02 §4.3's "custom scheme" row) |
+| `csrf: form` | optional (default `-1` semantics) | read the nonce from `_wpnonce` (request param) or `X-WP-Nonce` (header), then `wp_verify_nonce($nonce, action)`; failure ⇒ **403 `WP_Error`** — never `check_admin_referer` (which `wp_die`s) (D-160) |
+| `csrf: ajax` | **required** (E-WPX266 if absent) | read the nonce from `_ajax_nonce`/`_wpnonce` (request param) or `X-WP-Nonce` (header), then `wp_verify_nonce($nonce, action)`; failure ⇒ **403 `WP_Error`** — never `check_ajax_referer` (D-160) |
+| `csrf: custom` | **required** (E-WPX266 if absent) | same non-dying `wp_verify_nonce($nonce, action)` with the developer's declared action name — the developer defends the scheme; WPX verifies the declared nonce (02 §4.3's "custom scheme" row) (D-160) |
 
-Rules: exactly one `csrf` entry and at most one `permission`/`paginate`/`params` block per endpoint — duplicates are **E-WPX266** (invalid security declaration). A failure is **403** at pipeline step 3 (3.2 §10.2), before any parameter is read. `action` is a string literal naming the nonce action; it is never derived from request input.
+Rules: exactly one `csrf` entry and at most one `permission`/`paginate`/`params` block per endpoint — duplicates are **E-WPX266** (invalid security declaration). A failure is **403** at pipeline step 3 (3.2 §10.2), before any parameter is read. `action` is a string literal naming the nonce action; it is never derived from request input. **Non-dying rule (D-160):** generated REST handlers must return a `WP_Error` with status 403, not call `wp_die`/`check_admin_referer`/`check_ajax_referer` (those terminate the request with an HTML page, ignore the REST error contract, and read `$_REQUEST` rather than `WP_REST_Request`). The nonce source is request-scoped; `wp_verify_nonce` itself is side-effect-free (3.5 §8).
 
 ## 6. Sanitization and Validation (D-107)
 
@@ -193,7 +210,7 @@ Attribute *names* and tag names are static source text (grammar), never values. 
 
 ### 8.3 Types in output positions
 
-Template output/attribute expressions must be scalar-renderable (`string`/`email`/`int`/`decimal`/`datetime`/`bool` — 3.3 §14.3); escaping applies after the §9 `string(...)` conversion. `null` values (e.g. a `string?` narrowed or coalesced) render as empty text — generation rule in 3.5; *undeclared* nullability is a type error (3.3), never an escaping question.
+Template output/attribute expressions must be scalar-renderable (`string`/`email`/`int`/`decimal`/`datetime` — 3.3 §14.3; `bool` is excluded because `string(bool)` does not exist, 3.3 §9/§14.3); escaping applies after the §9 `string(...)` conversion. `null` values (e.g. a `string?` narrowed or coalesced) render as empty text — generation rule in 3.5; *undeclared* nullability is a type error (3.3), never an escaping question.
 
 ### 8.4 `raw()` and unsupported contexts
 
@@ -208,9 +225,16 @@ Template output/attribute expressions must be scalar-renderable (`string`/`email
 
 `admin_page` requires `permission: capability("…")`: absent ⇒ **E-WPX201**; `public` ⇒ **E-WPX266** (an admin surface cannot be public). The capability is enforced twice (3.5): the menu/page registration carries it (WordPress hides/denies the page), and the generated `content` callback re-checks before rendering (direct-access defence). `content` output is a template (§8). Lists inside must be bounded (E-WPX214, 3.2 §12.1) — bounding is also a security rule (no unbounded disclosure).
 
-### 9.2 Blocks: attribute guards
+### 9.2 Blocks: permission + attribute guards (D-111, D-158)
 
-Blocks have **no permission surface** in v0.1 (the editor's own capabilities govern authoring; rendering runs in the viewing page's context) — their security rule is the attribute guard. At `render` entry, generated code validates the attribute bag against the declared schema (types: 3.3 §11.5):
+A `block` **requires** a `permission` entry (grammar: 3.1 v0.3 §5.5):
+
+- `permission: public` — the explicit opt-in that **anyone** may have the rendered output; it is the visible exception (S-5), not a default.
+- `permission: capability("…")` — the render callback checks `current_user_can('…')` before rendering; failure renders `""` (no output, no crash). The capability resolves against the core list exactly as §4 (unknown ⇒ E-WPX210 warning / strict error).
+
+Missing `permission` ⇒ **E-WPX201** (compile, deny-by-default). This closes the previous gap where a block with no permission surface rendered in the viewing page's context for everyone; authoring capabilities govern the editor, but they do **not** authorize the front-end render. `public` is appropriate for genuinely public widgets; `capability(...)` for anything that reveals privileged data.
+
+Independently of permission, at `render` entry the generated code validates the attribute bag against the declared schema (types: 3.3 §11.5):
 
 | Attribute state | Guard result |
 |---|---|
@@ -261,7 +285,7 @@ Restated from 06 §3.2/§5 and 05 §3.1/§3.7 (approved); generation in 3.5:
 
 | Code | Meaning (owner) |
 |---|---|
-| E-WPX201 | missing `permission` (endpoint or admin page) (03; §3 C1/C4) |
+| E-WPX201 | missing `permission` (endpoint, admin page, or block) (03; §3 C1/C4/C5) |
 | E-WPX210 | unknown capability — warning, error iff strict (03; §4) |
 | E-WPX211 | unverified native symbol — warning (06) |
 | E-WPX212 | `input()` flowing directly into a model call (03; §7 scope) |
@@ -331,7 +355,10 @@ admin_page "students" {
 | 15 | block attribute present as string for `int` | default if any, else `""` | mistyped = absent (§9.2) |
 | 16 | `unsafe php { … }` inside a template | **E-WPX257** (warning) | bypasses escaping (§11) |
 | 17 | library `unsafe php` calling `register_rest_route` | **E-WPX258** (warning) | heuristic registration scan (§11) |
-| 18 | unknown WP symbol called directly | **E-WPX211** (warning) | unverified is not silently proven (§3 C10) |
+| 18 | unknown WP symbol called directly | **E-WPX211** (warning) | unverified is not silently proven (§3 C11) |
+| 19 | `block` with no `permission` entry | **E-WPX201** | deny-by-default on blocks (§9.2, D-158) |
+| 20 | `block` with `permission: capability("edit_posts")`, render callback for a user lacking it | render ⇒ `""` | runtime capability check (§9.2, R5) |
+| 21 | endpoint `GET "/students/{id}"` with only `permission: capability("edit_posts")` reading any id | **no WPX error** — developer must scope/authorize per object | IDOR boundary (§4.4, D-159) |
 
 ---
 
@@ -350,6 +377,9 @@ admin_page "students" {
 | Model validate as storage invariant | 03 §4.3; 3.2 §9.2 |
 | Context escaping; `raw()` warned opt-out; wrappers | 03 §4.5/§4.6/§5; 02 Scenario 11 |
 | Admin `permission` form; bounded views | 03 §4.5; 3.2 §12.1 |
+| Block permission (public/capability) + attribute guards | **D-158** (this document); 03 §4.6; 3.2 §12.2 |
+| Object-level authorization (IDOR) boundary | **D-159** (this document); 03 §4.3 |
+| Non-dying CSRF verification | **D-160** (this document); 02 §4.3; 03 §4.3 |
 | Block attributes + `render`; `edit` deferred | 03 §4.6 (D-12); 3.2 §12.2 |
 | Pipeline positions (403/400) | 3.2 §10.2 |
 | Output-position typing | 3.3 §14.3 (draft) |
@@ -369,6 +399,7 @@ admin_page "students" {
 | Deeper taint/dataflow for E-WPX212 (inter-procedural) | Phase 7 static security analysis |
 | JS/CSS escaping contexts (`<script>` etc.) | post-v0.1 (E-WPX265 until then) |
 | Rate limiting, audit trails, multisite | post-v0.1 / 3.6 |
+| Per-object authorization (IDOR) surface or static dataflow | Phase 7 static security analysis / post-v0.1 reviewed change (§4.4) |
 | Hook/filter output escaping beyond templates | post-v0.1 (noted §9.3) |
 
 ---
@@ -384,7 +415,9 @@ admin_page "students" {
 | Mass-assignment scope (incl. limitation) | ✅ |
 | Escaping contexts exhaustive for v0.1 output positions | ✅ |
 | `raw()`/unsupported-context rules | ✅ |
-| Admin/block/hook surfaces + attribute guards | ✅ |
+| Admin/block/hook surfaces + attribute guards | ✅ (blocks now require explicit permission, D-158) |
+| Object-level authorization (IDOR) boundary stated | ✅ (D-159; no generated per-row check) |
+| Non-dying CSRF verification | ✅ (D-160) |
 | Query/write injection rules | ✅ |
 | `unsafe php`/library reporting restated | ✅ |
 | New codes single-meaning (263–266) | ✅ |
@@ -406,6 +439,9 @@ admin_page "students" {
 5. **`custom` CSRF had no defined verification mechanism** in 02/03 ("developer-declared"). §5 defines it as nonce verification against the developer's declared `action` (generation in 3.5) — flagged as a 3.4 decision (D-106), since nothing approved specifies more.
 6. **E-WPX264 (`raw()` warning) and E-WPX265/266 were unallocated** — 03/06 require the `raw()` warning (03 §4.6) without a code. Allocated here (D-116).
 7. **No claim of verified security.** Every rule here is design-level; enforcement begins at Phase 5 (compiler) and is audited in Phase 7. In particular E-WPX212's direct-flow scope (§7) and E-WPX258's heuristic nature (§11) are limits, stated rather than papered over.
+8. **Blocks previously had no permission surface.** The v0.1 draft said editor capabilities govern authoring and viewing context governs rendering — but that leaves a public front-end render ungated. D-158 adds the block `permission` entry (grammar in 3.1 v0.3) and deny-by-default; `public` is now a declared choice. This is a real surface addition, justified by the review, not a clarification.
+9. **CSRF generation used dying helpers.** The v0.1 draft generated `check_admin_referer`/`check_ajax_referer`, which call `wp_die` and read `$_REQUEST`; for REST endpoints they break the error contract (JSON) and can terminate the request rather than return 403. D-160 replaces them with side-effect-free `wp_verify_nonce` and a 403 `WP_Error`.
+10. **Object-level authorization was unaddressed.** `permission` is route-level. §4.4 records the IDOR boundary explicitly (D-159): developers scope queries/ownership; WPX generates no per-row check. This is a limitation, not a guarantee.
 
 ---
 

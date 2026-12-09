@@ -3,7 +3,7 @@
 **Version:** 0.1 (Draft for Review)
 **Phase:** 4 — Compiler Architecture & Infrastructure
 **Status:** 🔨 Draft — awaiting review
-**Governing docs:** `BLUEPRINT.md` §6 (v0.1 definition), §8 Phase-1 testing note · `PROJECT_REQUIREMENTS.md` NFR-02 (benchmark-validated) · `06-native-interop.md` v0.2 §3.5 (registry audit rule) · `01-formal-grammar.md` v0.2 §7 (valid/invalid corpus) · `02-semantics.md` v0.1 §17 (failure matrix) · `03-type-rules.md` v0.1 §§17–18, `04-security-semantics.md` v0.1 §14, `05-compilation-rules.md` v0.1 (drafts) · [4.1 Architecture](01-compiler-architecture.md) · [4.3 Infrastructure](03-infrastructure.md)
+**Governing docs:** `BLUEPRINT.md` §6 (v0.1 definition), §8 Phase-1 testing note · `PROJECT_REQUIREMENTS.md` NFR-02 (benchmark-validated) · `06-native-interop.md` v0.2 §3.5 (registry audit rule) · `01-formal-grammar.md` v0.3 §7 (valid/invalid corpus) · `02-semantics.md` v0.1 + Appendix B §17 (failure matrix) · `03-type-rules.md` v0.1 §§17–18, `04-security-semantics.md` v0.1 §14, `05-compilation-rules.md` v0.1 (drafts) · [4.1 Architecture](01-compiler-architecture.md) · [4.3 Infrastructure](03-infrastructure.md)
 
 > **What this document is:** the **testing infrastructure design** — test layers, corpus formats, the harness skeleton this phase delivers, coverage obligations traced to spec sections, and where execution benchmarks attach later.
 >

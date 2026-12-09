@@ -3,7 +3,7 @@
 **Version:** 0.1 (Draft for Review)
 **Phase:** 4 — Compiler Architecture & Infrastructure
 **Status:** 🔨 Draft — awaiting review (Phase 3 drafts 3.3–3.6 also awaiting owner review; this design consumes them as drafted)
-**Governing docs:** `BLUEPRINT.md` §1/§5/§7 (five components, D-02 recommendation) · `PROJECT_REQUIREMENTS.md` NFR-01…NFR-08 · `03-syntax-design.md` v0.3.3 · `05-packages-modules.md` v0.3 (imports, lockfile, namespaces, registries inputs) · `06-native-interop.md` v0.2 (registries, token rewriting) · **`01-formal-grammar.md` v0.2** · **`02-semantics.md` v0.1** · `03-type-rules.md` v0.1 (draft) · `04-security-semantics.md` v0.1 (draft) · `05-compilation-rules.md` v0.1 (draft) · `06-compatibility.md` v0.1 (draft — supported matrix)
+**Governing docs:** `BLUEPRINT.md` §1/§5/§7 (five components, D-02 recommendation) · `PROJECT_REQUIREMENTS.md` NFR-01…NFR-08 · `03-syntax-design.md` v0.3.3 · `05-packages-modules.md` v0.3 (imports, lockfile, namespaces, registries inputs) · `06-native-interop.md` v0.2 (registries, token rewriting) · **`01-formal-grammar.md` v0.3** · **`02-semantics.md` v0.1 + Appendix B** · `03-type-rules.md` v0.1 (draft) · `04-security-semantics.md` v0.1 (draft) · `05-compilation-rules.md` v0.1 (draft) · `06-compatibility.md` v0.1 (draft — supported matrix)
 
 > **What this document is:** the **architecture of the WPX compiler** — implementation language, pipeline stages (lexer → parser → AST → name resolution → type/semantic checking → WPIR → PHP generation → artifact assembly), module-graph handling, and registry inputs. It designs Phase 5's implementation; it writes no code and changes no language rule.
 >
@@ -91,7 +91,7 @@ Stages are functions over immutable trees (`AST → TypedAST → WPIR → [PhpFi
 
 ## 6. Registries as Build Inputs (D-142)
 
-- The compiler **embeds** generated registry snapshots (`registry/wp-<ver>.toml`, `registry/php-<ver>.toml`, core-capability lists — 06 §3.5, 3.4 §4.2) keyed by WP/PHP version. Which snapshot applies is selected from the project's declared `requires` against the 3.6 matrix; out-of-matrix ⇒ E-WPX267 at load stage.
+- The compiler **embeds** generated registry snapshots (`registry/wp-<ver>.toml`, `registry/php-<ver>.toml`, core-capability lists — 06 §3.5, 3.4 §4.2) keyed by WP/PHP version. Which snapshot applies is selected from the project's declared `requires` against the 3.6 matrix; a floor below the technical minimum ⇒ E-WPX267 error, above the tested ceiling ⇒ E-WPX267 warning (3.6 §6).
 - Registry *generation* (from `wordpress-stubs`/reflection + human audit, 06 §3.5 D-53/D-55) is a **separate maintainer tool**, not a compiler stage and not a per-project step. Project `[allowlists]` (05 §3.1) request generated *unverified* signatures from the shipped stubs corpus at build time (E-WPX254 when untypable, 06 §3.5).
 - Registry versions are recorded in `wpx.lock` (3.6 §9) so two builds with the same lock use the same signatures.
 

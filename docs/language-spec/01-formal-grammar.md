@@ -1,11 +1,11 @@
 # WPX Language Specification — 3.1 Formal Grammar
 
-**Version:** 0.2 (Approved)
+**Version:** 0.3 (Approved — v0.3 adds the reviewed block-permission surface, D-158)
 **Phase:** 3 — Language Specification
-**Status:** ✅ Approved (v0.1 rejected; v0.2 addresses the review)
+**Status:** ✅ Approved (v0.1 rejected; v0.2 addressed the review; v0.3 is a reviewed security amendment)
 **Base:** Style C (**Natural**) · **Governing docs:** `01-language-philosophy.md` v0.3 (approved) · `02-syntax-exploration.md` v0.6 (evidence) · `03-syntax-design.md` v0.3.3 (approved — all surface constructs) · `04-type-system.md` v0.3 (approved — type forms, records, patterns) · `05-packages-modules.md` v0.3 (approved — imports, `pub`, file kinds) · `06-native-interop.md` v0.2 (approved — `unsafe php` contract, E-WPX255–258)
 
-> **What this document is:** the **normative syntax** of WPX v0.1 — every token, every production, the newline rule, the PHP-body lexer mode, precedence, and the syntax-error codes. It converts the approved design (03/04/05/06) into a grammar a parser can be written from, without adding language surface except the two review-requested additions recorded in D-72 (path placeholders) and D-73 (`let _` discard).
+> **What this document is:** the **normative syntax** of WPX v0.1 — every token, every production, the newline rule, the PHP-body lexer mode, precedence, and the syntax-error codes. It converts the approved design (03/04/05/06) into a grammar a parser can be written from, without adding language surface except the two review-requested additions recorded in D-72 (path placeholders) and D-73 (`let _` discard), and — in v0.3 — the reviewed block `permission` production (D-158).
 >
 > **What it is not:** semantics (3.2), type checking (3.3), security rules (3.4), PHP output shapes (3.5), or supported-version policy (3.6). Where a rule is semantic, this document points to the owning milestone instead of deciding it again.
 
@@ -21,6 +21,10 @@
 > 9. **Design gaps recorded:** path parameters use `{id}` (D-72); template v0.1 limits (D-74); unary minus and stray native punctuation (D-75).
 > 10. **Honesty fixes:** assignment is parse-then-check, not LL(2); model metadata is a token-after-colon decision, not LL(1); Appendix A no longer claims "no contradictions" or "hand-parsed every example."
 
+> **v0.3 revision note (Phase 3 security review, D-158):**
+> 1. **Blocks gain a `permission` entry.** `block_item` now accepts `permission_entry` (shared with `endpoint`/`admin_page`): `permission: public` or `permission: capability("…")`. The block-permission *policy* (deny-by-default; missing ⇒ E-WPX201) is owned by **3.4 §9.2**; this document only adds the production. This is the one approved-surface addition in v0.3 and is justified by the owner's security review.
+> 2. **Accepted examples updated.** The `block` example now declares `permission: public`, because omitting the entry is a 3.4 compile error.
+
 > **Draft notes (decisions taken here):**
 > 1. **Statement termination is formal:** NEWLINE is a token; a deterministic suppression pass removes newlines that cannot end a statement (chains, open brackets, operators, commas). There are **no semicolons**. (D-62)
 > 2. **`unsafe php` is captured as one raw token** by a PHP-state lexer (strings, comments, heredoc/nowdoc, backticks, `#[` attributes), never by counting raw `}`. PHP open/close tags inside the block are rejected. (D-65)
@@ -35,9 +39,9 @@
 | Field | Content |
 |-------|---------|
 | **Objective** | Define WPX v0.1 tokens and grammar precisely enough to implement a lexer/parser with no open syntax questions, including the PHP-body lexer mode that 06 §3.2 delegates here, and define valid vs. invalid syntax with stable error codes. |
-| **Deliverables** | D-62…D-75 · lexical grammar · newline/continuation rule · `unsafe php` lexer algorithm · full EBNF for every approved construct · precedence table · valid/invalid examples · syntax-error registry E-WPX100–119 · traceability · Appendix A |
+| **Deliverables** | D-62…D-75 (+ D-158 in v0.3) · lexical grammar · newline/continuation rule · `unsafe php` lexer algorithm · full EBNF for every approved construct · precedence table · valid/invalid examples · syntax-error registry E-WPX100–119 · traceability · Appendix A |
 | **Dependencies** | ✅ 01 v0.3 · ✅ 02 v0.6 · ✅ 03 v0.3.3 · ✅ 04 v0.3 · ✅ 05 v0.3 · ✅ 06 v0.2 · **produces:** 3.2 semantics, 3.5 compilation rules, Phase 4.1 parser architecture, Phase 5.1 lexer/parser |
-| **Acceptance criteria** | ① every construct in 03 §3–§4 and 05 §3.2 has a production ② no approved syntax is changed ③ `unsafe php` closing-brace lexing is fully specified (strings/comments/heredoc/nowdoc, no raw `}` counting) ④ newline rule is deterministic and illustrated ⑤ precedence is total ⑥ valid/invalid examples cover each error code ⑦ codes are single-meaning and outside existing ranges ⑧ section-ID citations only |
+| **Acceptance criteria** | ① every construct in 03 §3–§4 and 05 §3.2 has a production ② no approved syntax is changed except the reviewed block-permission addition (v0.3, D-158) ③ `unsafe php` closing-brace lexing is fully specified (strings/comments/heredoc/nowdoc, no raw `}` counting) ④ newline rule is deterministic and illustrated ⑤ precedence is total ⑥ valid/invalid examples cover each error code ⑦ codes are single-meaning and outside existing ranges ⑧ section-ID citations only |
 | **Testing** | Check the §7 examples by inspection against the productions (no parser exists yet; the v0.1 claim that every approved example was hand-parsed is retracted — see Appendix A.6) · walk the `unsafe php` state machine on adversarial bodies (§4.5) · run the newline-suppression table on the capstone's multi-line chains · failure matrix (§7.2) · review cycle |
 
 ---
@@ -588,6 +592,7 @@ block_decl    = "block", STRING, "{", { nl }, [ block_item,
                 { nl, block_item } ], { nl }, "}" ;
 block_item    = "title", ":", STRING
               | "category", ":", STRING
+              | permission_entry
               | attributes_block
               | render_decl ;
 attributes_block = "attributes", "{", { nl }, [ attribute_entry,
@@ -606,6 +611,7 @@ render_decl   = "render", "(", IDENT, ")", block ;
 - **Hook/filter parens are optional when there are no params:** `hook init { … }` and `hook save_post(post_id: int) { … }` both parse; `filter the_title: string { … }` and `filter the_title(title: string): string { … }` both parse. 02 Scenario 3 and 03 §4.4 are the evidence.
 - `block` attributes may keep WordPress's camelCase spelling (`studentId`) — WP-defined names are exempt (03 §5). They use the same `attr_name` rule as template attributes, so `class: string` and hyphenated names also parse.
 - `render` takes the implicit `attributes` parameter by name; `edit` is not a v0.1 production (E-WPX117, Phase 8).
+- **Block `permission` (v0.3, D-158):** `block_item` accepts the same `permission_entry` as `endpoint`/`admin_page`. It is optional *syntactically* but **required semantically** — 3.4 §9.2 makes a missing entry E-WPX201 (deny-by-default). `permission: public` is the explicit "anyone may view the rendered output" opt-in; `capability("…")` gates rendering. The production adds no new token; `permission`, `public`, and `capability` are already contextual (D-68).
 
 ### 5.6 Statements
 
@@ -981,6 +987,7 @@ hook init {
 block "student-manager/student-card" {
     title: "Student Card"
     category: "widgets"
+    permission: public
 
     attributes {
         studentId: int = 0
@@ -1112,10 +1119,10 @@ All codes below are **compile-time syntax/lexing errors**; none is a warning. 12
 
 | Constraint | Grammar-level check | Verdict |
 |---|---|---|
-| **C1 Safety** | `unsafe php` is visibly delimited and the only place `$`/`::`/`->`/PHP tags appear; output escaping constructs are grammatical (`raw`/`link` are visible); deny-by-default metadata is present (`permission`, `csrf`) | ✅ design / ⚠️ **untested** |
+| **C1 Safety** | `unsafe php` is visibly delimited and the only place `$`/`::`/`->`/PHP tags appear; output escaping constructs are grammatical (`raw`/`link` are visible); deny-by-default metadata is present on **every** surface (`permission` on endpoints, admin pages, and — v0.3/D-158 — blocks; `csrf` on mutating endpoints) | ✅ design / ⚠️ **untested** |
 | **C2 Performance** | Lexing/parsing are linear; no runtime engine; the `unsafe php` scan is single-pass | ✅ design / ⚠️ **untested** |
 | **C3 Power (never trapped)** | `unsafe php` accepts arbitrary PHP (subject only to tags/EOF); Composer classes parse; no construct requires rewriting the file | ✅ design / ⚠️ **untested** |
-| **C4 Feasibility (veto)** | Grammar is deterministic (LL(2) for most choices, parse-then-check for assignment, token-after-colon for model metadata); the PHP-body mode is a small state machine; no approved syntax was changed — v0.2 fixes grammar/approved-doc mismatches and adds only the two review-requested forms (D-72 path placeholders, D-73 discard) | ✅ design / ⚠️ **untested** |
+| **C4 Feasibility (veto)** | Grammar is deterministic (LL(2) for most choices, parse-then-check for assignment, token-after-colon for model metadata); the PHP-body mode is a small state machine; no approved syntax was changed — v0.2 fixed grammar/approved-doc mismatches and added two review-requested forms (D-72 path placeholders, D-73 discard); v0.3 adds the one reviewed block `permission` production (D-158), which reuses the existing `permission_entry` | ✅ design / ⚠️ **untested** |
 
 ---
 
@@ -1131,6 +1138,7 @@ All codes below are **compile-time syntax/lexing errors**; none is a warning. 12
 | `hook` / `filter` | 03 §4.4; 02 Scenario 3 |
 | `admin_page`, `menu`, `content` | 03 §4.5; 02 Scenarios 5/11 |
 | `block`, `attributes`, `render` | 03 §4.6; 02 Scenario 10; D-12 |
+| Block `permission` entry | **v0.3/D-158** (owner security review); policy in 3.4 §9.2 |
 | `fn`, `let`, `const`, `class`, `self` | 03 §3.1–§3.3 |
 | `if`/`else`, `for`, `while`, `break`, `continue`, `match` | 03 §3.4; 04 §3.9 |
 | `Result<T>`, `success`/`failure`, `?`, `transaction` | 03 §3.5–§3.6; 04 §3.2/§3.6 |
@@ -1186,10 +1194,10 @@ All codes below are **compile-time syntax/lexing errors**; none is a warning. 12
 | Valid/invalid examples cover every **emitted** code (100–112, 114–119; 113 retired) | ✅ |
 | Codes single-meaning and outside 201–258 (117 deferred, 118 PHP-ism, 119 unterminated native) | ✅ |
 | Approved-doc contradictions fixed (template attrs, `success(_)`, `hook init`, `?>` comments, heredoc, newline suppression, package IDs, validate) | ✅ |
-| No approved syntax changed / no new language feature added | ✅ except the two review-requested additive forms: D-72 path placeholders and D-73 `let _` discard |
+| No approved syntax changed / no new language feature added | ✅ v0.2: except D-72 path placeholders and D-73 `let _` discard; v0.3: except the reviewed block `permission` entry (D-158) |
 | Citations by section ID only | ✅ |
-| Reviewed and approved by owner | ✅ approved (v0.2) |
-| Milestone 3.1 marked complete | ✅ complete |
+| Reviewed and approved by owner | ✅ approved (v0.2); v0.3 is the reviewed block-permission amendment |
+| Milestone 3.1 marked complete | ✅ complete (v0.3 does not reopen the milestone) |
 
 ---
 
@@ -1202,6 +1210,7 @@ All codes below are **compile-time syntax/lexing errors**; none is a warning. 12
 5. **Contradictions found in v0.1 and fixed in v0.2.** The v0.1 claim "no contradictions found" was **false**. The defects: (a) template attributes `class:`/`data-*` rejected by the hard-keyword/identifier rules; (b) `success(_)` rejected because `_` was not allowed; (c) `hook init { }` rejected because parens were mandatory; (d) `?>` in a `//` comment treated as inert; (e) heredoc closing too narrow and no backtick state; (f) newline suppression dropped block newlines inside calls; (g) package IDs had two spellings; (h) E-WPX113 was a ten-way catch-all; (i) model metadata was called LL(1); (j) assignment was called LL(2). All are corrected above. The review's `validate` concern is addressed in item 2; the cited `optional decimal(min: 0)` is not in the approved language.
 6. **Testing honesty.** v0.1 claimed each approved example was hand-parsed; that claim did not hold (7.1.6 `success(_)`, 7.1.12 `hook init`, and the template attribute example failed). v0.2 examples are checked **by inspection** against the productions and the cited docs; no parser exists yet, so this is not an automated parse. Design-level claims remain untested until Phase 5 (parser) and Phase 7 (benchmarks).
 7. **No claim of zero contradictions.** The approved docs still have the illustrative `;`/`…` sketches above and the two validation spellings; those are recorded, not silently "resolved." `postType` remains the one camelCase declaration keyword (03 §5), now contextual.
+8. **v0.3 block permission is a real surface addition, not a grammar fix.** Before v0.3, `block` had no permission entry; the owner's Phase 3 security review established that an unauthenticated rendering surface on a public block is a deny-by-default violation. v0.3 adds `permission_entry` to `block_item` (reusing an existing production). The policy (missing ⇒ E-WPX201; `public` is the visible opt-in) lives in 3.4 §9.2; this grammar only admits the syntax. No other approved syntax changed.
 
 ---
 

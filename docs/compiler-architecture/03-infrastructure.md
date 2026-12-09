@@ -3,7 +3,7 @@
 **Version:** 0.1 (Draft for Review)
 **Phase:** 4 — Compiler Architecture & Infrastructure
 **Status:** 🔨 Draft — awaiting review
-**Governing docs:** `PROJECT_REQUIREMENTS.md` NFR-01…NFR-08 · `05-packages-modules.md` v0.3 (lockfile, composer hardening, determinism) · `06-native-interop.md` v0.2 (registries) · `01-formal-grammar.md` v0.2 (error codes, newline rule) · **`02-semantics.md` v0.1** · `03-type-rules.md`, `04-security-semantics.md`, `05-compilation-rules.md`, `06-compatibility.md` v0.1 (drafts) · [4.1 Architecture](01-compiler-architecture.md) · [4.2 WPIR](02-wpir.md)
+**Governing docs:** `PROJECT_REQUIREMENTS.md` NFR-01…NFR-08 · `05-packages-modules.md` v0.3 (lockfile, composer hardening, determinism) · `06-native-interop.md` v0.2 (registries) · `01-formal-grammar.md` v0.3 (error codes, newline rule) · **`02-semantics.md` v0.1 + Appendix B** · `03-type-rules.md`, `04-security-semantics.md`, `05-compilation-rules.md`, `06-compatibility.md` v0.1 (drafts) · [4.1 Architecture](01-compiler-architecture.md) · [4.2 WPIR](02-wpir.md)
 
 > **What this document is:** the compiler's **infrastructure** — the diagnostic model and parser recovery, source spans and source maps, the build pipeline (lock verification → compile → composer hardening → deterministic assembly), incremental caching, and the CLI/driver contract.
 >

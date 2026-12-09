@@ -3,13 +3,13 @@
 **Version:** 0.1 (Draft for Review)
 **Phase:** 3 — Language Specification
 **Status:** 🔨 Draft — awaiting review
-**Base:** Style C (**Natural**) · **Governing docs:** `01-language-philosophy.md` v0.3 (approved) · `02-syntax-exploration.md` v0.6 (evidence) · `03-syntax-design.md` v0.3.3 (approved — locks `find`/`Result`/decimal operators) · **`04-type-system.md` v0.3 (approved — the type system formalized here)** · `05-packages-modules.md` v0.3 (approved — `pub`/visibility consumed here) · `06-native-interop.md` v0.2 (approved — whitelist signatures/adapters consumed here) · **`01-formal-grammar.md` v0.2 (approved — type forms, precedence)** · **`02-semantics.md` v0.1 (approved — meanings, scopes, pipeline, model/query structure)**
+**Base:** Style C (**Natural**) · **Governing docs:** `01-language-philosophy.md` v0.3 (approved) · `02-syntax-exploration.md` v0.6 (evidence) · `03-syntax-design.md` v0.3.3 (approved — locks `find`/`Result`/decimal operators) · **`04-type-system.md` v0.3 (approved — the type system formalized here)** · `05-packages-modules.md` v0.3 (approved — `pub`/visibility consumed here) · `06-native-interop.md` v0.2 (approved — whitelist signatures/adapters consumed here) · **`01-formal-grammar.md` v0.3 (approved — type forms, precedence, block permission)** · **`02-semantics.md` v0.1 (approved — meanings, scopes, pipeline, model/query structure; Appendix B errata)**
 
 > **What this document is:** the **normative type rules** of WPX v0.1 — the closed type set, assignability (the one widening and the refinement), inference and expected-type contexts, nullability and flow narrowing, operator/equality/truthiness typing, decimal scale typing and division-by-zero, conversion intrinsics, call/constructor/method typing, record typing (including the synthesized `validate`/`select`/block-attribute records), `match` typing, query/model-API typing, the frozen core method set, and boundary typing for whitelisted natives and `unsafe php`. It formalizes `04-type-system.md` (§3, D-14…D-33) against the approved grammar (3.1) and semantics (3.2), resolves the type questions those two milestones deferred to here, and allocates the few new codes the formalization needs.
 >
 > **What it is not:** syntax (**3.1**), runtime/evaluation meaning, scopes, pipeline, or model/query *behaviour* (**3.2**), escaping/sanitizer/capability policy (**3.4**), WPX→PHP output shapes, decimal helper mechanics, integer overflow behaviour, or SQL generation (**3.5**), supported versions (**3.6**). Where a rule belongs to another milestone, this document cites it instead of deciding it twice.
 
-> **v0.1 draft note (decisions taken here, D-90…D-103):**
+> **v0.1 draft note (decisions taken here, D-90…D-103; Phase 3 review fixes D-156/D-157):**
 > 1. **The type set is closed** — no `float`, no `any`, no user generics, no function types; record types are *inferred/synthesized, never written* as annotations (the grammar has no record-type production) (D-90).
 > 2. **Assignability is exact modulo three relations:** `int → decimal` widening, `email → string` refinement, and `T → T?` (with `null → T?`); `decimal(p,s)` targets additionally *scale-convert* (round half-up) (D-91).
 > 3. **Inference is local:** parameters and returns are annotated, `let`/`const` infer, lists/records/`match` unify by promotion, and context-less literals (`null`, `{}`, `[]`, unannotated `failure(...)`) are E-WPX230 with a hint (D-92).
@@ -23,6 +23,8 @@
 > 11. **Queries are typed as `Query<T>`/`Predicate<T>`**, field references and `Order` directions are internal types usable only in query positions, and the model API signatures — including both `refresh` receiver forms — are frozen (D-100).
 > 12. **The core method set is frozen** (04 §3.11) with indexing/iteration/output-context typing (D-101); whitelist adapter typing and the `unsafe php` boundary are restated as type rules (D-102).
 > 13. **E-WPX230–236 are formalized with single meanings; E-WPX259–262 are new** (D-103).
+> 14. **Endpoint bodies have an implicit boundary type `EndpointOut`** (internal, unwritable) that accepts either a `Result<T>` or a raw serializable value, making `return failure(...)` and `return <success value>` (and `?`) legal in one body (D-156).
+> 15. **Template output excludes `bool`** (no `string(bool)`); the endpoint envelope carries `total: int`; `post_meta` models cannot be queried/locked (E-WPX268, 3.5) and nullable fields may be omitted from `create` (filled `null`); E-WPX236 is the only runtime code in §16 (D-157).
 
 ---
 
@@ -31,8 +33,8 @@
 | Field | Content |
 |-------|---------|
 | **Objective** | Formalize the approved type system (04) into complete, deterministic type rules — assignability, inference, narrowing, operators, numerics, conversions, calls, records, `match`, queries — sufficient for a checker to accept or reject every v0.1 program, resolving the type items 3.1/3.2 deferred here without adding language surface. |
-| **Deliverables** | D-90…D-103 · type universe (§3) · assignability (§4) · inference/contexts (§5) · nullability/narrowing (§6) · operator/equality typing (§7) · decimal scale + div-by-zero (§8) · conversion intrinsics (§9) · calls/constructors (§10) · records/synthesis (§11) · `match` (§12) · queries/model API (§13) · core methods (§14) · boundary typing (§15) · error registry (§16) · valid traces (§17) · failure matrix (§18) · traceability (§19) · deferrals (§20) · acceptance (§21) · Appendix A |
-| **Dependencies** | ✅ 01 v0.3 · ✅ 02 v0.6 · ✅ 03 v0.3.3 · ✅ 04 v0.3 · ✅ 05 v0.3 · ✅ 06 v0.2 · ✅ 3.1 v0.2 · ✅ 3.2 v0.1 · **produces:** 3.4 Security Semantics (guard/escaping typing inputs), 3.5 Compilation Rules (scale/helper generation), Phase 5.3 type checker |
+| **Deliverables** | D-90…D-103 + D-156/D-157 · type universe (§3) · assignability (§4) · inference/contexts (§5) · nullability/narrowing (§6) · operator/equality typing (§7) · decimal scale + div-by-zero (§8) · conversion intrinsics (§9) · calls/constructors (§10) · records/synthesis/`EndpointOut` (§11) · `match` (§12) · queries/model API (§13) · core methods (§14) · boundary typing (§15) · error registry (§16) · valid traces (§17) · failure matrix (§18) · traceability (§19) · deferrals (§20) · acceptance (§21) · Appendix A |
+| **Dependencies** | ✅ 01 v0.3 · ✅ 02 v0.6 · ✅ 03 v0.3.3 · ✅ 04 v0.3 · ✅ 05 v0.3 · ✅ 06 v0.2 · ✅ 3.1 v0.3 · ✅ 3.2 v0.1+App.B · 🔨 3.4 v0.1 (draft) · **produces:** 3.4 Security Semantics (guard/escaping typing inputs), 3.5 Compilation Rules (scale/helper generation), Phase 5.3 type checker |
 | **Acceptance criteria** | ① every type rule in 04 §3 has a formal statement here ② every type item deferred by 3.1/3.2 is resolved or re-deferred with a destination ③ assignability, inference, narrowing, operator, conversion, record, `match`, and query typing are deterministic (no unspecified choice) ④ the approved examples type-check by the traces in §17 ⑤ every code in §18 is single-meaning and non-colliding ⑥ citations are by section ID only ⑦ no new language surface is added |
 | **Testing** | Type rules are checked by **hand traces** (§17, adapted from 04 §4's 12 traces) and the §18 failure matrix, by inspection — **no checker exists yet**. Design-level claims remain **untested** until Phase 5.3 (checker) and Phase 7 (benchmarks). No claim of "verified by execution" is made. |
 
@@ -58,7 +60,7 @@
 
 ---
 
-## 2. Decision Log — D-90 … D-103
+## 2. Decision Log — D-90 … D-103, D-156, D-157
 
 | ID | Decision | Chosen | Where |
 |----|----------|--------|-------|
@@ -76,6 +78,8 @@
 | D-101 | Core methods & value contexts | **04 §3.11 frozen set; list/map indexing ⇒ `V?`/`T?`; map-index assignment only; iteration and template-output typing fixed** | §14 |
 | D-102 | Boundary typing | **whitelist entries type as (signature + adapter + status); unverified ⇒ E-WPX211 warning; `unsafe php` interior untyped, crossing ⇒ E-WPX253 warning** | §15 |
 | D-103 | Type-error codes | **E-WPX230–236 formalized single-meaning; new E-WPX259 (invalid type form), 260 (argument count/order), 261 (invalid literal conversion), 262 (duplicate record key)** | §16 |
+| D-156 | Endpoint boundary type | **endpoint bodies have an internal `EndpointOut` result type: a `Result<T>` *or* a serializable value; `failure(...)` and raw success values coexist; `?` is legal** | §11.6, §17.5 |
+| D-157 | Output/envelope/model boundaries | **`bool` is not template-renderable; envelope = `{ items, page, per_page, total }`; `post_meta` query/lock is E-WPX268 (3.5); a nullable model field may be omitted from `create` (fills `null`); E-WPX236 is the only runtime code** | §11.3/§11.5/§14.3/§16 |
 
 **Cost classification:** assignability (D-91), narrowing (D-93), equality/no-truthiness (D-94), decimal scale (D-95), record/`create` typing (D-98), query row typing (D-100) are **locked** — they shape user programs and generated code. Inference details (D-92), the new diagnostic codes (D-103), and boundary-typing restatements (D-102) are **formalization-only**: they pin down what 04 left implicit without changing any approved program's meaning. No decision adds syntax.
 
@@ -322,7 +326,7 @@ Rules:
 
 | Receiver | `.name` means | Failure |
 |---|---|---|
-| a **type name** | model API / query starters (§13), `Order.asc|desc` (§3.3), field references in query positions (§13) | instance method called on the type ⇒ E-WPX230 (needs an instance)* |
+| a **type name** | model API / query starters (§13), `Order.asc\|desc` (§3.3), field references in query positions (§13) | instance method called on the type ⇒ E-WPX230 (needs an instance)* |
 | a **value** | field read (typed by the field) or method call (declared signature) | unknown field/method on a known type ⇒ **E-WPX230** |
 | a **record** | field read of a synthesized/explicit key | missing key ⇒ E-WPX230 (e.g. reading an unselected `balance`, §13) |
 
@@ -347,10 +351,12 @@ An endpoint `validate` block synthesizes a record type from its declarations (3.
 `Type.create(record)` does **not** use plain record assignability (§4). Its argument record is compatible iff:
 
 1. every key is a model field that is **neither `primary` nor `auto`** — an unknown/`primary`/`auto` key is E-WPX230 (a typo'd key is a compile error: mass-assignment protection, 04 §3.12);
-2. every value is assignable to that field's declared type (§4 — including `int → decimal(p, s)` scaling);
-3. every remaining field has a `default:` or `auto:` — else the call site is E-WPX216 (3.2 §9.3.1).
+2. every value is assignable to that field's declared type (§4 — including `int → decimal(p, s)` scaling, and `null` into a `T?` field);
+3. every remaining (omitted) field is fillable: it has a `default:`, has an `auto:`, **or is nullable (`T?`) — a nullable field with no default is filled with `null`** — else the call site is E-WPX216 (3.2 §9.3.1).
 
 A dynamic `map<…>` argument is never a valid `create` argument (E-WPX230). `Student.create(validated())` is the canonical case: the synthesized record's keys ⊆ writable fields, types match, the rest fills from `default`/`auto`.
+
+**`post_meta` models (D-157).** The same `create` compatibility applies, but storage is WordPress meta (strings): `decimal(p,s)` precision and `datetime` database typing are not enforced by a column (3.5 §10). A `post_meta` model has **no query/lock surface**: `T.all()`, any `Query<T>` chain, and `T.lock(id)` are **E-WPX268** (a `post_meta` "row" is a post, not a SQL row WPX can filter safely; 3.5 §9/§10). `find`/`find_or_fail`/`create`/`save`/`refresh` remain available. Precision overflow for table models likewise remains a 3.5/database matter, not a type error (§4/§8).
 
 ### 11.4 Model field defaults
 
@@ -361,9 +367,19 @@ A model field's `default:` is a **literal** (grammar, 3.1 §5.4) checked against
 | Construct | Synthesized type |
 |---|---|
 | `.select(f₁, f₂, …)` row | `{ f₁: T₁, f₂: T₂, … }` from the model fields (§13) |
-| endpoint envelope (`paginate:` + `Query`) | `{ items: list<row>, page: int, per_page: int }` (3.2 §10.7) |
+| endpoint envelope (`paginate:` + `Query`) | `{ items: list<row>, page: int, per_page: int, total: int }` (3.2 §10.7; `total` = unpaginated count, 3.5 §8) |
 | block `attributes` | `{ attr₁: T₁, … }` from the `attributes { … }` declarations; a defaulted attribute's type is its declared type (3.2 §12.2) |
 | `failure(code, msg)` payload bound in `match` | `{ code: string, message: string }` (§12) |
+
+### 11.6 The endpoint boundary type (`EndpointOut`) (D-156)
+
+An endpoint body is neither a declared function nor a `void` block; it is a special context whose implicit result type is the internal, **unwritable** type `EndpointOut`. A `return e` (or a body that falls through) in an endpoint body is accepted iff `e` is one of:
+
+1. a `Result<T>` where `T` is boundary-serializable (3.5 §8) — `success(v)` or `failure(code, msg)`; or
+2. a boundary-serializable value: `int`/`string`/`email`/`decimal`/`datetime`/`bool`, `list<S>`/`map<K,V>`/record of serializable values, a model/class instance, or `Query<T>`; or
+3. `null` or `void` (falls through ⇒ empty 200).
+
+`EndpointOut` is **not** assignable to any declared type and cannot be written (`let x: EndpointOut` is E-WPX259). It exists only to type `return` in an endpoint body. This resolves the apparent conflict in §17.5: `return failure("invalid_id", …)` is a `Result<T>` arm (1) and `return Student.find_or_fail(id)?` is a raw serializable value arm (2); both are legal, and `?` is legal because 3.2 §8.3(ii) permits it in an endpoint body. At the boundary, `Result` success serializes its value, `Result` failure becomes a `WP_Error` (status per 3.5 §8), a `Query` is evaluated (with the envelope when `paginate:` is declared), and any other value serializes directly (3.2 §10.7).
 
 ---
 
@@ -459,7 +475,7 @@ Frozen for v0.1; growth is post-v0.1 with whole-example justification (04 §3.11
 ### 14.3 Iteration and output contexts
 
 - `for x in e`: `e` must be `list<T>` (binding `x: T`) or a `Query<R>` evaluated in place (binding `x: R`, 3.2 §9.4). Iterating a `map` directly, a `string`, or any non-list is E-WPX230 — maps iterate via `m.keys()`/`m.values()` (04 §3.6).
-- **Template output** (3.2 §12.3): a bare output expression or markup attribute value may be `string`, `email`, `int`, `decimal`, `datetime`, or `bool` (rendered by the §9 `string(...)` conversion at generation, 3.5); outputting a `list`/`map`/record/instance/`Result`/`Query`/`void` is E-WPX230 — serialize explicitly outside the template.
+- **Template output** (3.2 §12.3): a bare output expression or markup attribute value may be `string`, `email`, `int`, `decimal`, or `datetime` (rendered via the §9 `string(...)` conversion at generation, 3.5). `bool` is **not** renderable: `string(bool)` does not exist (§9), and rendering `true`/`false` as text would be an invented coercion — map it explicitly to a string (e.g. `match flag { true => "Yes", false => "No" }`, §12). Outputting a `bool`, `list`/`map`/record/instance/`Result`/`Query`/`void` is E-WPX230 — serialize explicitly outside the template.
 
 ---
 
@@ -492,9 +508,11 @@ The block interior is **untyped** (3.2 §13): no WPX rule looks inside it. The b
 | **E-WPX231** | Nullable used as non-null — a `T?` where `T` is required (argument, operand, receiver, index, assignment target type) | compile |
 | **E-WPX232** | Constant division by zero — compile-time-known zero divisor (§8.3) | compile |
 | **E-WPX233** | Non-exhaustive `match` — arms do not provably cover the subject (§12.3) | compile |
-| **E-WPX234** | Non-`bool` in a boolean context — `if`/`while` condition, `!`, `&&`, `||` (§7.1) | compile |
+| **E-WPX234** | Non-`bool` in a boolean context — `if`/`while` condition, `!`, `&&`, `\|\|` (§7.1) | compile |
 | **E-WPX235** | Incomparable comparison/equality operands — cross-type, unordered-type ordering, or equality on `Result`/`Query`/`void` (§7.3) | compile |
 | **E-WPX236** | Runtime division by zero — non-constant zero divisor, checked at the arithmetic site (§8.3) | runtime |
+
+**E-WPX236 is the only runtime code in this registry.** Every other type code above (and 259–262) is a compile-time rejection; E-WPX236 is the one checked-at-execution failure and is not reported by the checker. *All* other rows in §18 labelled with a code are compile errors except row 14's runtime consequence.
 
 ### 16.2 New codes (3.3)
 
@@ -507,7 +525,7 @@ The block interior is **untyped** (3.2 §13): no WPX rule looks inside it. The b
 
 ### 16.3 Existing codes used by this document
 
-These keep their meanings from their owning milestones; 3.3 does not redefine them: E-WPX110/E-WPX117 (decimal-point literal / `extends` — 3.1), E-WPX211 (unverified symbol), E-WPX212 (raw `input()` to model layer), E-WPX213 (unused `Result`), E-WPX216 (`create` cannot fill a field), E-WPX220 (`?` misuse), E-WPX221 (binding/name), E-WPX225 (missing return), E-WPX238 (query-chain misuse), E-WPX241/E-WPX242/E-WPX245 (duplicate/unresolved/non-`pub` names — 05), E-WPX253/E-WPX254/E-WPX256/E-WPX257 (native boundary/`unsafe php` — 06), E-WPX251 (artifact-global collisions — 05).
+These keep their meanings from their owning milestones; 3.3 does not redefine them: E-WPX110/E-WPX117 (decimal-point literal / `extends` — 3.1), E-WPX211 (unverified symbol), E-WPX212 (raw `input()` to model layer), E-WPX213 (unused `Result`), E-WPX216 (`create` cannot fill a field), E-WPX220 (`?` misuse), E-WPX221 (binding/name), E-WPX225 (missing return), E-WPX238 (query-chain misuse), E-WPX241/E-WPX242/E-WPX245 (duplicate/unresolved/non-`pub` names — 05), E-WPX253/E-WPX254/E-WPX256/E-WPX257 (native boundary/`unsafe php` — 06), E-WPX251 (artifact-global collisions — 05), **E-WPX268 (`post_meta` model queried/locked — 3.5 §9/§10)**.
 
 **Range note:** 03 defines 201, 210–220; 04 allocated 230–236; 05 allocated 240–251; 06 allocated 252–258 and left 259+ free; 3.2 filled 221–229 and 237–239. 3.3 formalizes 230–236 without changing any meaning and allocates only 259–262.
 
@@ -581,8 +599,9 @@ endpoint GET "/students/{id}" {
     let student_id = int(id)              // string → int? ✓ (§9); id narrowed by the guard (§6.3)
     if student_id == null {
         return failure("invalid_id", "Student id must be an integer.")
+        // ✓ EndpointOut arm (1): context-inferred Result<T> (§11.6)
     }
-    return Student.find_or_fail(student_id)?   // int ✓ → Result<Student> at the boundary ✓
+    return Student.find_or_fail(student_id)?   // int ✓ → Student; EndpointOut arm (2) via §11.6
 }
 ```
 
@@ -671,6 +690,10 @@ Each row is checked by inspection against the rules above; no checker exists yet
 | 30 | `for k in some_map { … }` | **E-WPX230** | no direct map iteration; use `.keys()` (§14.3) |
 | 31 | `Student.find(1).name` (no narrowing) | **E-WPX231** | `T?` receiver dereference (§6.1) |
 | 32 | `decimal(10, 2) * decimal(10, 2)` assigned to a `decimal(10, 2)` field | ✅ (rounds to scale 2) | result scale 4, target scaling (§8.2) |
+| 33 | `td { student.is_full }` (`bool` output) | **E-WPX230** | `bool` is not template-renderable (§14.3) |
+| 34 | `PostModel.all().where(PostModel.status == "x")` on a `post_meta` model | **E-WPX268** | `post_meta` has no query surface (§11.3; 3.5 §9) |
+| 35 | `PostModel.lock(1)` on a `post_meta` model | **E-WPX268** | `post_meta` has no row lock (§11.3; 3.5 §10) |
+| 36 | `T.create({ name: "A" })` where `note: string?` is omitted | ✅ | nullable omitted field fills `null` (§11.3) |
 
 Row 24 is stated carefully: `Student?` **is** a legal `match` subject (literal/`_`/`null` patterns, §12.1) — the error is the `success(...)` pattern on a non-`Result` subject.
 
@@ -693,12 +716,13 @@ Row 24 is stated carefully: `Student?` **is** a legal `match` subject (literal/`
 | Frozen core method set; sanitize stage typing | 04 §3.11 (D-29) |
 | Records; `validate` synthesis; `create` record rule | 04 §3.12 (D-31) |
 | `Query<T>`/`Predicate<T>`/`select` rows; evaluation positions; envelope | 04 §3.13 (D-32); 3.2 §9 |
-| Structural equality helper cost; three vendored helpers | 04 §3.14; 03 §3.6a |
+| Structural equality helper cost; vendored helpers (`Result`/`Decimal`/`Util`/`Query` — the last two owned by 3.5) | 04 §3.14; 03 §3.6a; 3.5 §6 |
 | Type forms (`decimal(p,s)`, `T??` lexing, no float literal) | 3.1 §3.5/§5.8/§6 |
 | Scopes/bindings the checker assumes; `?` legality; model structural rules; pipeline synthesis points | 3.2 §§6–13 |
 | Whitelist signature+adapter+status; guards nullable-only; `unsafe` crossing | 06 §3.5/§3.6/§3.10 (§15 here) |
 | Codes 230–236 (meanings pinned) | 04 §3.4–§3.6/§3.9/§3.12 |
 | Codes 259–262 | **D-103** (this document) |
+| Endpoint `EndpointOut`; bool output; envelope `total`; `post_meta` model boundaries | **D-156/D-157** (this document); 3.2 §10.7; 3.5 §8–§10 |
 
 ---
 
@@ -715,6 +739,8 @@ Row 24 is stated carefully: `Student?` **is** a legal `match` subject (literal/`
 | `datetime` arithmetic, stdlib growth beyond §14.1 | Phase 6 / post-v0.1 |
 | String ordering (`"a" < "b"`) | post-v0.1 (no approved example; §7.3) |
 | Parser/checker recovery, diagnostic formatting | Phase 4.3 |
+| `post_meta` query surface (SQL-expressible filters on meta) | post-v0.1 (E-WPX268 until then) |
+| `decimal(p, s)` precision overflow at writes | Phase 6.4 with migration (3.5 §10) |
 
 ---
 
@@ -761,6 +787,8 @@ Row 24 is stated carefully: `Student?` **is** a legal `match` subject (literal/`
 10. **Class field defaults** are full `expr` in the grammar (3.1 §5.4) but "constant-literal" for *parameters* (04 §3.6). §10.2 keeps the split: parameters literal-only (grammar), class-field defaults arbitrary expressions typed in an empty context. No approved example distinguishes them beyond literals.
 11. **3.2 §9.3.1's `create` fill order** (E-WPX216 at the call site) and **§11.3's compatibility rule** here compose: §11.3 governs *which keys may appear and their types*; 3.2 governs *how missing keys fill*. Neither restates the other.
 12. **No claim of zero contradictions or verified execution.** Items 1–11 are recorded, not hidden. All type claims are design-level and untested until a checker exists (Phase 5.3).
+13. **Endpoint `return` had no single type.** 3.2 §8.3 permits `?` in endpoints and §10.7 permits raw values and `Result`s, but §17.5 mixed `return failure(...)` with `return <Student>`, which no single declared `Result<T>`/`T` type admits. §11.6 introduces the internal `EndpointOut` type (D-156) — the only reading under which 3.2's boundary table and the approved path-parameter example both type-check. It is unwritable and adds no surface.
+14. **`bool` output was admitted into templates by §14.3 while §9 forbids `string(bool)`.** §14.3 now excludes `bool` (D-157); render a string instead. This also aligns 3.4 §8.3's output list.
 
 ---
 

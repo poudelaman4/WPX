@@ -57,7 +57,7 @@ A WPIR program is a list of per-package **modules**, each holding declarations l
 | **Statements** | `Let/Const(typed)`, `Assign(place)`, `Return`, `ExprStmt`, `If`, `While`, `ForIn`, `Break/Continue`, `Block`, `Transaction`, `UnsafePhp(raw, span)` | places resolved to typed lvalues |
 | **Expressions** | literals (incl. folded conversions), `Binary(op, scale?)`, `Call(fn-ref)`, `MethodCall`, `FieldGet`, `Index`, `ListLit`, `RecordLit`, `Match`, `Coalesce`, `Not`, `Template` | result type on every node (§5) |
 | **WP operations** | `EndpointDecl { pipeline steps }`, `HookDecl`, `FilterDecl`, `AdminPage`, `BlockDecl { attributes, render }`, `PostTypeDecl` | metadata verbatim from declarations (3.5 §§8/11/12) |
-| **Persistence/query** | `PersistenceOp::{Find, FindOrFail, Create, Save, Lock, Refresh}`, `QueryPlan { model, predicates, select?, orders, page/limit }`, `FieldRef` | schema references, row type |
+| **Persistence/query** | `PersistenceOp::{Find, FindOrFail, Create, Save, Lock, Refresh}`, `QueryPlan { model, predicates, select?, orders, page/limit }`, `FieldRef` | schema references, row type; a `QueryPlan` lowered to code is a **runtime `Query` descriptor** (3.5 D-163), so a stored plan re-evaluates and `count` shares the predicate set |
 | **Interop** | `NativeCall { symbol, adapter, signature }`, `Convert { kind, literal? }` | adapter from registry (06 §3.5) |
 
 Deliberately **absent**: PHP syntax nodes (no `Echo`, no `ArrayPush` — codegen owns PHP idioms, 3.5), WPX surface nodes that lowering consumed (§4), and any "unknown/dynamic" node (the checker has already rejected everything untypable; `unsafe php` is the only opaque node).
@@ -72,7 +72,7 @@ Each row is AST construct → WPIR, preserving 3.2's tables. Codegen (3.5) then 
 | `transaction {}` | `Transaction { body }` (statement) | codegen wraps per 3.5 §6 (closure + outcome tuple; rethrow variant in non-`Result` context) |
 | `match s { arms }` | `Match { subject, arms: [(pattern, body)] }` | patterns stay symbolic (`Literal`, `Wildcard`, `Success(bind)`, `Failure(bind)`); exhaustiveness already checked (E-WPX233) |
 | conversion intrinsic, literal arg | `Literal` (folded value + type) | folded at lowering (3.3 §9); non-literal ⇒ `Convert { kind, arg }` |
-| query chain | `QueryPlan { … }` | `where` predicates become `Predicate` trees (field-ref comparisons, `&&`/`||`); `select` fixes row type; `order`/`page`/`limit` fields; evaluation positions are where codegen materializes (§9 of 3.5) |
+| query chain | `QueryPlan { … }` | `where` predicates become `Predicate` trees (field-ref comparisons, `&&`/`\|\|`); `select` fixes row type; `order`/`page`/`limit` fields; evaluation positions are where codegen materializes (§9 of 3.5) |
 | `Model.find/create/save/…` | `PersistenceOp` | `create` carries the §11.3-compatibility-verified record + a `fill` descriptor (defaults/auto fields, 3.2 §9.3.1); `save` carries field list |
 | template / `content` | `Template { items }` with per-output **context annotations** (text/attr/url/raw — 3.4 §8) | `table of`+`columns` become `TemplateTable { source: QueryPlan␣or␣expr, row_var, body }`; markup elements become `Element { tag, attrs, children }` |
 | endpoint body | `EndpointDecl { permission, csrf, params, paginate, sanitize[], validate, body }` | pipeline steps as data, in 3.2 §10.2 order regardless of source order |
@@ -80,6 +80,8 @@ Each row is AST construct → WPIR, preserving 3.2's tables. Codegen (3.5) then 
 | `unsafe php {}` | `UnsafePhp { raw_text }` | verbatim; bound locals are codegen's snapshot copy (3.5 §13) |
 | sanitizer pipeline | `SanitizePipeline [stage…]` on the endpoint/field | stage names validated (E-WPX263); expansion at codegen (3.5 §7) |
 | block `attributes` | `BlockDecl { attributes: [(name, type, default?)], render }` | guard is a codegen obligation from the schema (3.4 §9.2), not a node |
+
+**`QueryPlan` is not flattened to one SQL string at lowering.** It lowers to a `<RootSlug>\WPX\Query` descriptor instance (3.5 D-163): the plan's predicates/orders/projection become descriptor state, values remain bound parameters, and evaluation calls `Model::fetch($query)` / `Model::count($query)`. This keeps a stored `Query<T>` a value (re-evaluated per evaluation position, 3.2 §9.4) and lets the pagination envelope's `total` reuse the same predicate set. A `post_meta` model's `QueryPlan`/`Lock` is rejected earlier as E-WPX268, so no descriptor for it reaches codegen (3.5 §9).
 
 ## 5. Node Metadata (D-145)
 
