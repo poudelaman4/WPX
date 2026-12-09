@@ -314,7 +314,7 @@ impl<'a> Lowerer<'a> {
     }
 
     fn lower_fn(&mut self, f: &FnDecl) -> WFn {
-        let params: Vec<(String, Ty)> = f.params.iter().map(|p| (p.name.name.clone(), self.conv(&p.ty))).collect();
+        let params: Vec<WParam> = f.params.iter().map(|p| WParam { name: p.name.name.clone(), ty: self.conv(&p.ty), default: p.default.as_ref().map(litval_of) }).collect();
         let ret = match &f.return_type {
             Some(t) => self.conv(t),
             None => Ty::Void,

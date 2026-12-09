@@ -69,7 +69,7 @@ pub enum WDecl {
 pub struct WFn {
     pub name: String,
     pub public: bool,
-    pub params: Vec<(String, Ty)>,
+    pub params: Vec<WParam>,
     pub ret: Ty,
     pub body: Vec<WStmt>,
     pub span: Span,
@@ -506,8 +506,8 @@ fn dump_decl(d: &WDecl, out: &mut String, ind: &str) {
     match d {
         WDecl::Fn(f) => {
             out.push_str(&format!("{}(fn name={} pub={} ret={} span={} params=[", ind, f.name, f.public, ty_str(&f.ret), span_str(f.span)));
-            for (n, t) in &f.params {
-                out.push_str(&format!("{}:{},", n, ty_str(t)));
+            for p in &f.params {
+                out.push_str(&format!("{}:{},", p.name, ty_str(&p.ty)));
             }
             out.push_str("]\n");
             for s in &f.body { dump_stmt(s, out, &format!("{}  ", ind)); }

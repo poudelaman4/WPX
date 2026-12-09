@@ -8,6 +8,7 @@ members = [
     "crates/wpx-resolve",
     "crates/wpx-check",
     "crates/wpx-wpir",
+    "crates/wpx-gen-php",
 ]
 
 [workspace.package]

@@ -23,6 +23,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "wpx-gen-php"
+version = "0.1.0"
+dependencies = [
+ "wpx-ast",
+ "wpx-check",
+ "wpx-resolve",
+ "wpx-wpir",
+]
+
+[[package]]
 name = "wpx-lexer"
 version = "0.1.0"
 dependencies = [
