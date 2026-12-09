@@ -47,3 +47,12 @@ dependencies = [
  "wpx-diagnostics",
  "wpx-parser",
 ]
+
+[[package]]
+name = "wpx-wpir"
+version = "0.1.0"
+dependencies = [
+ "wpx-ast",
+ "wpx-check",
+ "wpx-resolve",
+]

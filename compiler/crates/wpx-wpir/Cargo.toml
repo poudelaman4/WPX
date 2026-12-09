@@ -1,0 +1,9 @@
+[package]
+name = "wpx-wpir"
+version = "0.1.0"
+edition.workspace = true
+
+[dependencies]
+wpx-ast = { path = "../wpx-ast" }
+wpx-check = { path = "../wpx-check" }
+wpx-resolve = { path = "../wpx-resolve" }

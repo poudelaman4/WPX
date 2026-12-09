@@ -377,18 +377,39 @@ pub fn check_project(app_package_id: &str, packages: &[PackageInput]) -> Result<
 }
 
 pub fn check_resolved(project: &ResolvedProject) -> Vec<Diagnostic> {
+    check_resolved_with_types(project).0
+}
+
+pub fn check_resolved_with_types(project: &ResolvedProject) -> (Vec<Diagnostic>, HashMap<Span, Ty>) {
     let mut c = Checker::new(project);
     c.build_tables(project);
     for f in &project.files {
         c.check_file_unit(&f.unit);
     }
-    c.diags
+    let types = c.expr_types.clone();
+    (c.diags, types)
+}
+
+pub fn check_project_typed(app_package_id: &str, packages: &[PackageInput]) -> Result<(ResolvedProject, HashMap<Span, Ty>), Vec<Diagnostic>> {
+    let mut resolved = match resolve_project(app_package_id, packages) {
+        Ok(r) => r,
+        Err(ds) => return Err(ds),
+    };
+    let (mut diags, types) = check_resolved_with_types(&resolved);
+    let has_error = diags.iter().any(|d| d.severity == Severity::Error);
+    resolved.diagnostics.append(&mut diags);
+    if has_error {
+        Err(resolved.diagnostics)
+    } else {
+        Ok((resolved, types))
+    }
 }
 
 struct Checker {
     tables: Tables,
     visible_types: HashSet<String>,
     diags: Vec<Diagnostic>,
+    expr_types: HashMap<Span, Ty>,
     scopes: Vec<HashMap<String, Binding>>,
     ctx: FnCtx,
     cur_return: Ty,
@@ -419,6 +440,7 @@ impl Checker {
             tables: Tables::default(),
             visible_types,
             diags: Vec::new(),
+            expr_types: HashMap::new(),
             scopes: vec![HashMap::new()],
             ctx: FnCtx::None,
             cur_return: Ty::Void,
@@ -1393,6 +1415,12 @@ fn stmt_exits(s: &Statement) -> bool {
 
 impl Checker {
     fn check_expr(&mut self, e: &Expr, expected: Option<&Ty>) -> Ty {
+        let t = self.check_expr_inner(e, expected);
+        self.expr_types.insert(e.span(), t.clone());
+        t
+    }
+
+    fn check_expr_inner(&mut self, e: &Expr, expected: Option<&Ty>) -> Ty {
         match e {
             Expr::Lit { value, span } => match value {
                 Literal::Int(_) => Ty::Int,
@@ -2649,5 +2677,65 @@ fn const_zero_expr(e: &Expr) -> bool {
             false
         }
         _ => false,
+    }
+}
+
+pub fn ast_to_ty(t: &Type, visible: &HashSet<String>) -> Ty {
+    let base = match &t.base {
+        TypeBase::Decimal { scale, .. } => Ty::Decimal { scale: Some(*scale) },
+        TypeBase::Named { name, args } => match name.as_str() {
+            "int" => Ty::Int,
+            "string" => Ty::Str,
+            "bool" => Ty::Bool,
+            "email" => Ty::Email,
+            "datetime" => Ty::DateTime,
+            "void" => Ty::Void,
+            "decimal" => Ty::Decimal { scale: None },
+            "list" => {
+                if args.len() == 1 {
+                    Ty::List(Box::new(ast_to_ty(&args[0], visible)))
+                } else {
+                    Ty::Unknown
+                }
+            }
+            "map" => {
+                if args.len() == 2 {
+                    Ty::Map(Box::new(ast_to_ty(&args[0], visible)), Box::new(ast_to_ty(&args[1], visible)))
+                } else {
+                    Ty::Unknown
+                }
+            }
+            "Result" => {
+                if args.len() == 1 {
+                    Ty::Result(Box::new(ast_to_ty(&args[0], visible)))
+                } else {
+                    Ty::Unknown
+                }
+            }
+            "Query" => {
+                if args.len() == 1 {
+                    let row = ast_to_ty(&args[0], visible);
+                    let model = match &row {
+                        Ty::Instance(n) => n.clone(),
+                        _ => String::new(),
+                    };
+                    Ty::Query { row: Box::new(row), model }
+                } else {
+                    Ty::Unknown
+                }
+            }
+            other => {
+                if args.is_empty() && visible.contains(other) {
+                    Ty::Instance(other.to_string())
+                } else {
+                    Ty::Unknown
+                }
+            }
+        },
+    };
+    if t.nullable_count > 0 && !matches!(base, Ty::Null | Ty::Unknown) {
+        Ty::Nullable(Box::new(base))
+    } else {
+        base
     }
 }
