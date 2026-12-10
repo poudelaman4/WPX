@@ -1,0 +1,20 @@
+model Recipe {
+    storage: table
+    table: "recipe_front_recipes"
+    id: int { primary }
+    title: string { validate: required string(2, 120) }
+    minutes: int { default: 30 }
+    level: string { default: "easy" }
+    created_at: datetime { auto: now }
+}
+
+component recipe_card(recipe: Recipe) {
+    let mins = string(recipe.minutes) + " min"
+    return template {
+        article(class: "recipe-card") {
+            h3 { recipe.title }
+            p(class: "recipe-meta") { mins }
+            p(class: "recipe-level") { recipe.level }
+        }
+    }
+}

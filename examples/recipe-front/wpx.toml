@@ -1,0 +1,16 @@
+[package]
+kind = "app"
+name = "Recipe Front"
+slug = "recipe-front"
+version = "0.1.0"
+entry = "plugin.wpx"
+
+[dependencies]
+
+[build]
+output = "dist"
+
+[assets]
+styles = [
+    { handle = "recipe-front", file = "assets/site.css", context = "frontend" },
+]

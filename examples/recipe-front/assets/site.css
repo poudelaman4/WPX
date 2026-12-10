@@ -1,0 +1,53 @@
+.recipe-front {
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 32px 16px;
+    font-family: Georgia, "Times New Roman", serif;
+}
+
+.recipe-front h2 {
+    font-size: 2rem;
+    margin: 0 0 20px;
+    color: #1d2327;
+}
+
+.recipe-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    gap: 16px;
+}
+
+.recipe-card {
+    background: #fff;
+    border: 1px solid #dcdcde;
+    border-radius: 8px;
+    padding: 16px;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+}
+
+.recipe-card h3 {
+    margin: 0 0 8px;
+    font-size: 1.25rem;
+    color: #1d2327;
+}
+
+.recipe-meta {
+    color: #50575e;
+    margin: 0 0 4px;
+}
+
+.recipe-level {
+    display: inline-block;
+    background: #2271b1;
+    color: #fff;
+    border-radius: 10px;
+    padding: 2px 10px;
+    font-size: 0.8rem;
+    margin: 0;
+    text-transform: capitalize;
+}
+
+.recipe-edit-note {
+    color: #787c82;
+    font-style: italic;
+}

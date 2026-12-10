@@ -1,0 +1,20 @@
+endpoint GET "/recipes" {
+    permission: public
+    paginate: default 20, max 100
+    return Recipe.all().order(Recipe.created_at, Order.desc).page(page, per_page)
+}
+
+endpoint POST "/recipes" {
+    permission: capability("edit_posts")
+    csrf: core
+    sanitize {
+        title: trim.strip_tags
+        level: lower.trim
+    }
+    validate {
+        title: required string(2, 120)
+        level: required string(2, 20)
+    }
+    params: { minutes: int = 30 }
+    return Recipe.create({ title: validated().title, minutes: minutes, level: validated().level })
+}

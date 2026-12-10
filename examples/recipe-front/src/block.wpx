@@ -1,0 +1,32 @@
+block "recipe-front/recipe-grid" {
+    permission: public
+    title: "Recipe Grid"
+    category: "widgets"
+    attributes {
+        heading: string = "Recipes"
+    }
+
+    render(attributes) {
+        return template {
+            section(class: "recipe-front") {
+                h2 { attributes.heading }
+                div(class: "recipe-grid") {
+                    table of Recipe.all().order(Recipe.created_at, Order.desc).limit(12) as r
+                    columns { recipe_card(recipe: r) }
+                }
+            }
+        }
+    }
+
+    edit(attributes, set_attributes) {
+        return template {
+            section(class: "recipe-front") {
+                h2 { attributes.heading }
+                p(class: "recipe-edit-note") { "Recipe grid preview — published recipes appear here." }
+                inspector_controls {
+                    text_control(label: "Heading", value: attributes.heading, on_change: set_attributes("heading", attributes.heading))
+                }
+            }
+        }
+    }
+}
