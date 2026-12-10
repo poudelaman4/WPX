@@ -6,6 +6,7 @@ pub mod driver;
 pub mod hash;
 pub mod json;
 pub mod manifest;
+pub mod pack;
 pub mod project;
 pub mod scaffold;
 pub mod sourcemap;

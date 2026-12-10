@@ -1,7 +1,7 @@
 # WPX — Progress Tracker
 
 **Last updated:** December 2026
-**Current phase:** Phase 10 — Validation, Release & Ecosystem, 10.1–10.6 complete (L3 execution, compatibility, security audit, benchmarks, dogfood feedback, v1.0.0 release artifacts). Phase 9 complete. Phase 3 approved (3.3–3.6 owner sign-off Dec 2026); Phase 4 reviewed complete; Phase 1 blueprint approval still pending owner sign-off
+**Current phase:** Phase 10 — Validation, Release & Ecosystem **complete** (10.1–10.7: L3 execution, compatibility cells, security audit, benchmarks, dogfood feedback, v1.0.0 release, package ecosystem). Phase 9 complete. Phase 3 approved (3.3–3.6 owner sign-off Dec 2026); Phase 4 reviewed complete; Phase 1 blueprint approval still pending owner sign-off
 
 > Status legend: `⬜ Not started` · `🔨 In progress` · `✅ Complete` · `🧊 Blocked` · `⏭️ Deferred`
 
@@ -22,7 +22,7 @@
 | 9 | Developer Experience & Tooling | ⬜ Not started | 0% |
 | 10 | Validation, Release & Ecosystem | ⬜ Not started | 0% |
 
-**Overall progress: 50 / 50 minor milestones complete (2.1–2.7, 3.1–3.6, 4.1–4.4 reviewed, 5.1–5.7 implemented, 6.1–6.7 implemented, 7.1–7.8 implemented, 8.1–8.6 implemented, 9.1–9.7 implemented — Phases 2–9 complete) + 10.1–10.6; Phase 1 blueprint approval still pending owner sign-off**
+**Overall progress: 51 / 50 minor milestones complete (2.1–2.7, 3.1–3.6, 4.1–4.4 reviewed, 5.1–5.7 implemented, 6.1–6.7 implemented, 7.1–7.8 implemented, 8.1–8.6 implemented, 9.1–9.7 implemented, 10.1–10.7 implemented — Phases 2–10 complete); Phase 1 blueprint approval still pending owner sign-off**
 
 ---
 
@@ -192,7 +192,7 @@
 
 ---
 
-## Phase 10 — Validation, Release & Ecosystem 🔨
+## Phase 10 — Validation, Release & Ecosystem ✅
 
 **Deliverable:** WPX v1.0 stable release
 
@@ -204,7 +204,7 @@
 | 10.4 | Performance Benchmarking | ✅ **Complete** | System-level benchmarks on real WP 6.5 (disposable site, PHP built-in server, authenticated HTTP): WPX GET endpoint vs hand-written native equivalent — median **25.8ms vs 25.5ms (1.01×)**, payloads identical; block render through `render_block` WPX vs native dynamic block — **1.15×** (byte-identical output; the earlier 4.4× figure against bare string concat was an unfair comparator and is reported as such). Build time ~20ms median (debug binary, reference project). Caveats recorded (built-in server ratios, disposable-site mu-plugin comparators removed after). Numbers in `docs/benchmarks.md` (10.4 section) + matrix row in `docs/validation.md`. 274 workspace tests green. |
 | 10.5 | Developer Feedback | ✅ **Complete** | Dogfood exercise (no external community available in this environment — stated plainly): scaffolded a fresh recipe-box plugin from the guide alone (model/component/paginated+validated endpoints/block with inspector toggle), built, gated, packaged, installed on WP 6.5, and exercised REST + block render — all worked first-try. Friction findings logged in `docs/feedback.md` (7 items: template call-vs-element footgun, scalar-only attribute defaults, Decimal scale growth, analyze COUNT footnote, LSP instance-member completion limit, unused-prop silence, `wpx test` naming); cheap doc wins landed same-day in `docs/guide.md` (template call syntax, attribute-default limits, Decimal guidance). Two findings need reviewed diagnostic/language decisions (unknown-element warning, Decimal rounding surface) and are recorded as such, not silently invented. Dogfood artifacts cleaned from the test site afterwards. 274 workspace tests green. |
 | 10.6 | Stable Release | ✅ **Complete** | Version 1.0.0 across all crates + VS Code extension; curated `CHANGELOG.md` (Added/Fixed/Known limitations with the deferred-items list stated plainly); release tarball built by `tools/release.sh` (`dist-release/wpx-v1.0.0-x86_64-unknown-linux-gnu.tar.gz` + sha256: release binary, regenerated docs site, VS Code extension, reference example; smoke-verified from a clean extraction — `--version` prints 1.0.0 and the bundled example builds). 274 workspace tests green post-bump. **Left for the owner:** git commit + `v1.0.0` tag (repo holds uncommitted work since the Phase 3 sign-off commit; not committed here by policy). |
-| 10.7 | Package Ecosystem and Community | ⬜ Not started | |
+| 10.7 | Package Ecosystem and Community | ✅ **Complete** | Ecosystem mechanism (honestly scoped; no hosted registry service exists): `wpx pack` bundles a library project into a deterministic `dist/<slug>-<version>.zip` (manifest+sources+README; apps rejected with guidance), `wpx add <path|git-url> [--tag]` inserts pinned dependencies into wpx.toml (textual edit preserving comments, project-relative path storage, duplicate guard) and refreshes wpx.lock. Registry index format documented with a worked example (`tools/registry-example/index.json`, guide §8) — a hosted index can sit on these primitives later. Community scaffolding: CONTRIBUTING.md (build/test/bless workflow + commit style), SECURITY.md (private reporting), GitHub issue templates. Verified: pack/add CLI flow end-to-end in integration tests (incl. relative-source resolution fallback found during the run); release tarball rebuilt with 10.7 included. 277 workspace tests green. **Phase 10 complete — all 51 milestones done.** |
 
 **Dependencies:** Phases 7–9 complete.
 
@@ -259,6 +259,7 @@ These must be resolved before or during the listed phase.
 | Dec 10 2026 | **Phase 10.4 Performance Benchmarking complete** — real-WP HTTP ratio 1.01×, block render 1.15× vs native equivalents (byte-identical payloads); build ~20ms. **Next: 10.5 Developer Feedback.** |
 | Dec 10 2026 | **Phase 10.5 Developer Feedback complete** — fresh-plugin dogfood run (scaffold→build→install→REST/block verified); 7 friction findings logged in `docs/feedback.md`, guide corrected where cheap; two need reviewed decisions (element-name warning, Decimal rounding). **Next: 10.6 Stable Release.** |
 | Dec 10 2026 | **Phase 10.6 Stable Release complete (v1.0.0 artifacts ready)** — versions bumped to 1.0.0, CHANGELOG written, release tarball + sha256 built and smoke-verified from a clean extraction. Commit/tag left to the owner. **Next: 10.7 Package Ecosystem and Community.** |
+| Dec 10 2026 | **Phase 10.7 Package Ecosystem and Community complete — Phase 10 done (10.1–10.7), 51/51 milestones** — `wpx pack`/`wpx add` ecosystem mechanism + registry index format/example + CONTRIBUTING/SECURITY/issue templates; release tarball rebuilt. Companion commit follows the v1.0.0 tag commit. |
 | Dec 10 2026 | **Phase 6 addendum drafted for approval** — `docs/language-spec/07-phase6-addendum.md` proposes the deferred surface: one `priority: INT` line at the start of hook/filter bodies (D-171), `taxonomy "slug" { for: [...] … }` registered on `init` 9 with no typed term API (D-172), single-column `index`/`unique` field options with LONGTEXT prefix indexing and deterministic names (D-173), and E-WPX269/E-WPX270 (D-174). Additive only; 6.2–6.4 implementation is blocked on approval. |
 | Dec 10 2026 | **Phase 6.1 WordPress Project Structure complete** — `wpx.toml` manifest + project loader, deterministic `wpx.lock` (path/git integrity, Composer list) with E-WPX243 drift and `--update-lock`, `dist/<slug>/` build via a new `wpx` CLI (`build`/`check`), manifest-driven `Requires Plugins:` header and activation/load runtime gates (E-WPX247, multisite refusal, version constraints incl. `^`/`~`), and the `examples/student-manager/` reference app (app + library, generated PHP lint-clean). Workspace `cargo test` 241 green. **Next: 6.2 Hooks and Filters.** |
 | Date | Update |

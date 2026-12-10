@@ -247,3 +247,30 @@ activation is refused by design.
 | Unknown capability warning | E-WPX210 | plugin-granted cap, or a typo; `strict_capabilities` escalates |
 | Slug/header mismatch | E-WPX244 | align `wpx.toml` `[package]` with `header {}` |
 | Type mismatch | E-WPX230 | read the hint span; literals need expected types |
+
+
+## 8. Packaging libraries and the ecosystem
+
+Libraries are packaged with `wpx pack` (in a library project):
+
+```sh
+wpx pack libs/my-lib     # dist/my-lib-0.1.0.zip (manifest + sources + README)
+```
+
+Consumers add dependencies with `wpx add`:
+
+```sh
+wpx add --project . ../my-lib
+wpx add --project . https://example.com/acme/lib.git --tag v1.2.0
+```
+
+`wpx add` inserts the dependency into `[dependencies]` (path deps are
+stored project-relative; git deps require an exact `--tag` pin — there
+is no semver registry in 1.0) and refreshes `wpx.lock`. Duplicate ids
+are rejected.
+
+A future hosted registry can sit on top of the same primitives: the
+index format is a plain JSON document (`tools/registry-example/index.json`
+shows the shape: package id, slug, version, source). 1.0 ships the
+mechanism (pack/add/lock), not a hosted index — see
+`docs/feedback.md` for the current ecosystem notes.

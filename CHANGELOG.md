@@ -43,6 +43,10 @@ JavaScript WordPress plugins — no runtime, no framework in the output.
   the `wpx test` compile-and-lint gate.
 - **Docs site**: author guide (`docs/guide.md`) and a generated
   14-page static site (`tools/make_docs_site.py`).
+- **Package ecosystem** (10.7): `wpx pack` for library bundles,
+  `wpx add` for path/git dependencies with lock refresh, a documented
+  registry-index format with example (`tools/registry-example/`),
+  and community scaffolding (CONTRIBUTING/SECURITY/issue templates).
 
 ### Fixed (found by executing on real WordPress, Phase 10)
 

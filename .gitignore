@@ -2,3 +2,4 @@ examples/*/dist/
 examples/*/.wpx-deps/
 docs/site/
 dist-release/
+examples/**/dist/

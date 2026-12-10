@@ -35,7 +35,7 @@ WPX lets developers write less repetitive code, build more securely, and retain 
   - 4.2 WPIR — **v0.1 reviewed** (D-143…D-146; `Query` runtime descriptor, block `permission`, D-165 registration grouping; 7 findings fixed)
   - 4.3 Compiler Infrastructure — **v0.1 reviewed** (D-147…D-151; E-WPX267 severity split, determinism exception, exit-code fix; 10 findings fixed)
   - 4.4 Testing Infrastructure — **v0.1 reviewed** (D-152…D-155; severity-aware coverage incl. E-WPX236/267/268, Appendix B fixtures; 9 findings fixed)
-- ✅ **Phase 5 — Core Compiler Implementation complete (5.1–5.7 in `compiler/` — Rust workspace, 274 tests green)**
+- ✅ **Phase 5 — Core Compiler Implementation complete (5.1–5.7 in `compiler/` — Rust workspace, 277 tests green)**
 - ✅ Phase 3 complete — 3.3–3.6 approved by owner Dec 2026 (Phase 4/5 consumed them as drafted; implementation unchanged)
 - ✅ **Phase 6 — WordPress Integration complete (6.1–6.7)**
   - 6.1 Project Structure ✅ — `wpx.toml` + `wpx.lock`, `dist/<slug>/` build, `wpx build|check` CLI, `Requires Plugins:` header + activation/load gates, `examples/student-manager/` reference app
@@ -73,7 +73,8 @@ WPX lets developers write less repetitive code, build more securely, and retain 
   - 10.3 Security Audit ✅ — live-fire SQLi/XSS/CSRF/capability tests pass; composer-deps-never-installed finding fixed (`docs/security-audit.md`)
   - 10.4 Benchmarking ✅ — real-WP HTTP 1.01×, block render 1.15× vs native equivalents (byte-identical payloads)
   - 10.5 Developer Feedback ✅ — dogfood run + friction log (`docs/feedback.md`); guide corrections landed
-  - 10.6 Stable Release ✅ — v1.0.0 (CHANGELOG + release tarball + sha256; commit/tag left to owner)
+  - 10.6 Stable Release ✅ — v1.0.0 (CHANGELOG + release tarball + sha256; committed + tagged by owner request)
+  - 10.7 Ecosystem ✅ — `wpx pack`/`wpx add`, registry index format + example, CONTRIBUTING/SECURITY/templates
 
 ## Key Principles
 

@@ -24,6 +24,7 @@ struct Args {
     format: Format,
     force: bool,
     slug: Option<String>,
+    tag: Option<String>,
     rest: Vec<String>,
 }
 
@@ -37,6 +38,7 @@ fn parse_args(args: &[String]) -> Parsed {
     let mut project: Option<PathBuf> = None;
     let mut force = false;
     let mut slug: Option<String> = None;
+    let mut tag: Option<String> = None;
     let mut rest: Vec<String> = Vec::new();
     let mut update_lock = false;
     let mut write = true;
@@ -45,7 +47,7 @@ fn parse_args(args: &[String]) -> Parsed {
     while i < args.len() {
         let arg = args[i].as_str();
         match arg {
-            "build" | "check" | "package" | "analyze" | "new" | "lsp" | "map" | "watch" | "test" => {
+            "build" | "check" | "package" | "analyze" | "new" | "lsp" | "map" | "watch" | "test" | "pack" | "add" => {
                 if command.is_some() {
                     return Parsed::Exit(usage(&format!("unexpected command `{arg}`")));
                 }
@@ -67,6 +69,13 @@ fn parse_args(args: &[String]) -> Parsed {
             }
             "--update-lock" => update_lock = true,
             "--force" => force = true,
+            "--tag" => {
+                i += 1;
+                match args.get(i) {
+                    Some(v) => tag = Some(v.clone()),
+                    None => return Parsed::Exit(usage("--tag needs a value")),
+                }
+            }
             "--slug" => {
                 i += 1;
                 match args.get(i) {
@@ -97,8 +106,8 @@ fn parse_args(args: &[String]) -> Parsed {
                 return Parsed::Exit(usage(&format!("unknown argument `{other}`")));
             }
             other => {
-                // Positional: project directory (or map's file/line args).
-                if command.as_deref() == Some("map") {
+                // Positional: project directory (or map/add arguments).
+                if matches!(command.as_deref(), Some("map") | Some("add")) {
                     rest.push(other.to_string());
                 } else if project.is_some() {
                     return Parsed::Exit(usage(&format!("unexpected argument `{other}`")));
@@ -119,6 +128,7 @@ fn parse_args(args: &[String]) -> Parsed {
         format,
         force,
         slug,
+        tag,
         rest,
     }))
 }
@@ -130,6 +140,35 @@ fn main() -> ExitCode {
         Parsed::Run(a) => *a,
     };
     let json = args.format == Format::Json;
+
+    if args.command == "pack" {
+        return match wpx_driver::pack::pack_library(&args.project) {
+            Ok(path) => {
+                eprintln!("packed library -> {}", path.display());
+                ExitCode::SUCCESS
+            }
+            Err(e) => {
+                eprintln!("error: {e}");
+                ExitCode::from(2)
+            }
+        };
+    }
+
+    if args.command == "add" {
+        let Some(source) = args.rest.first() else {
+            return usage("add needs a source: wpx add <path|git-url> [--tag T]");
+        };
+        return match wpx_driver::pack::add_dependency(&args.project, source, args.tag.as_deref()) {
+            Ok(id) => {
+                eprintln!("added dependency \"{id}\"");
+                ExitCode::SUCCESS
+            }
+            Err(e) => {
+                eprintln!("error: {e}");
+                ExitCode::from(2)
+            }
+        };
+    }
 
     if args.command == "test" {
         let outcome = wpx_driver::run_test_gate(&args.project);
@@ -315,6 +354,8 @@ fn print_usage() {
         ("map", "map a generated PHP line back to its WPX source"),
         ("watch", "rebuild on source changes until interrupted"),
         ("test", "check + build + lint generated PHP/JS"),
+        ("pack", "pack a library project into dist/<slug>-<version>.zip"),
+        ("add", "add a path/git dependency to wpx.toml"),
     ] {
         outln(&format!("  {name:<8} {desc}"));
     }
@@ -327,6 +368,7 @@ fn print_usage() {
     outln("  --no-write        do not write output (build behaves like check)");
     outln("  --force           scaffold into an existing non-empty directory (new)");
     outln("  --slug SLUG       override the derived slug (new)");
+    outln("  --tag TAG         pin a git dependency by tag (add)");
     outln("  -h, --help        show this help");
     outln("  -V, --version     show version");
     outln("");

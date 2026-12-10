@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "packages": [
+    {
+      "id": "acme/student-core",
+      "slug": "student-core",
+      "version": "0.1.0",
+      "kind": "library",
+      "source": { "git": "https://example.invalid/acme/student-core.git", "tag": "v0.1.0" },
+      "description": "Example registry entry (illustrative; no hosted registry in 1.0)."
+    }
+  ]
+}

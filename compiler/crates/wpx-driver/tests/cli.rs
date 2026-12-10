@@ -262,3 +262,39 @@ fn test_gate_passes_on_clean_project() {
     assert!(err.contains("test: PASS"), "gate summary: {err}");
     assert!(err.contains("php -l"), "lint step reported: {err}");
 }
+
+#[test]
+fn pack_and_add_library_flow() {
+    let base = TempProject::new();
+    let lib = base.dir.join("mylib");
+    fs::create_dir_all(&lib).unwrap();
+    fs::write(
+        lib.join("wpx.toml"),
+        "[package]\nkind = \"library\"\nname = \"MyLib\"\nslug = \"mylib\"\nversion = \"0.2.0\"\nentry = \"lib.wpx\"\n\n[dependencies]\n",
+    )
+    .unwrap();
+    fs::write(lib.join("lib.wpx"), "pub fn greeting(): string {\n    return \"hi\"\n}\n").unwrap();
+    fs::write(lib.join("README.md"), "# MyLib\n").unwrap();
+
+    let lib_s = lib.to_string_lossy().to_string();
+    let (code, _out, err) = wpx(&["pack", &lib_s]);
+    assert_eq!(code, 0, "pack failed: {err}");
+    assert!(lib.join("dist/mylib-0.2.0.zip").is_file());
+
+    // Packing an app is an error.
+    let app_s = base.dir.to_string_lossy().to_string();
+    let (code, _out, err) = wpx(&["pack", &app_s]);
+    assert_eq!(code, 2, "app pack must fail: {err}");
+
+    // Add the library to the app: manifest gains the dep, build passes.
+    let (code, _out, err) = wpx(&["add", "--project", &app_s, "mylib"]);
+    assert_eq!(code, 0, "add failed: {err}");
+    let manifest = fs::read_to_string(base.dir.join("wpx.toml")).unwrap();
+    assert!(manifest.contains("\"mylib\" = { path = \"mylib\" }"), "manifest: {manifest}");
+    let (code, _out, err) = wpx(&["build", &app_s]);
+    assert_eq!(code, 0, "build after add failed: {err}");
+
+    // Duplicate add is rejected.
+    let (code, _out, err) = wpx(&["add", "--project", &app_s, "mylib"]);
+    assert_eq!(code, 2, "duplicate add must fail: {err}");
+}
