@@ -738,6 +738,11 @@ impl<'a> Lowerer<'a> {
                 WExprKind::Failure { code: Box::new(code), message: Box::new(msg) }
             }
             "validated" => WExprKind::Validated,
+            "round" => {
+                let arg = args.first().map(|a| Box::new(self.lower_expr(a))).unwrap_or_else(|| Box::new(self.dummy_null(span)));
+                let places = args.get(1).map(|a| Box::new(self.lower_expr(a))).unwrap_or_else(|| Box::new(self.dummy_null(span)));
+                WExprKind::RoundDecimal { arg, places }
+            }
             "use_state" => {
                 let a = args.first().map(|a| self.lower_expr(a)).unwrap_or_else(|| self.dummy_null(span));
                 WExprKind::Call { callee: Callee::Native { symbol: "__wpx_useState".to_string(), adapter: None }, args: vec![a] }

@@ -1,0 +1,20 @@
+wpir-dump/v1
+(module package=app file=main.wpx file_id=1
+  (model name=Item pub=false storage=Table table=items post_type= span=f1:180-332
+    (modelfield name=id ty=int primary=true default=- auto=None validate=no)
+    (modelfield name=name ty=string primary=false default=- auto=None validate=no)
+    (modelfield name=note ty=string? primary=false default=- auto=None validate=no)
+    (modelfield name=qty ty=int primary=false default=- auto=None validate=no)
+  )
+  (endpoint method=GET path=/items span=f1:338-591 path_params=[] permission=capability(edit_posts) csrf=none paginate=None
+    (param name=note ty=string? default=-)
+    (param name=min_qty ty=int default=int(0))
+    (boundary EndpointOut)
+    (return span=f1:467-585 (query-plan ty=Query<Item,Item> span=f1:474-585 model=Item row_ty=Item (pred compare note == (ident ty=string? span=f1:517-521 name=note)) (pred compare qty >= (ident ty=int span=f1:554-561 name=min_qty)) limit((lit ty=int span=f1:582-584 value=int(10)))))
+  )
+)
+(registrations
+  (group action=rest_api_init priority=0
+    (endpoint package=app file=main.wpx decl=1 span=f1:338-591)
+  )
+)

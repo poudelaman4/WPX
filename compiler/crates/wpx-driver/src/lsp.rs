@@ -86,6 +86,7 @@ fn path_to_uri(path: &Path) -> String {
 #[derive(Default, Clone)]
 struct Symbols {
     models: HashMap<String, Vec<String>>, // model -> field names
+    model_methods: HashMap<String, Vec<String>>, // model -> method names
     fns: Vec<String>,
     components: Vec<String>,
     types: Vec<String>,
@@ -144,6 +145,15 @@ fn scan_symbols(sources: &[String]) -> Symbols {
                 continue;
             }
             if let Some(model) = &current {
+                if let Some(rest) = t.strip_prefix("fn ") {
+                    let mname = rest.split('(').next().unwrap_or("").trim();
+                    if !mname.is_empty() {
+                        let methods = syms.model_methods.entry(model.clone()).or_default();
+                        if !methods.contains(&mname.to_string()) {
+                            methods.push(mname.to_string());
+                        }
+                    }
+                }
                 if let Some((name, _)) = t.split_once(':') {
                     let name = name.trim();
                     if !name.is_empty()
@@ -177,7 +187,7 @@ const INTRINSICS: &[&str] = &[
 ];
 const PRIMITIVES: &[&str] = &["string", "int", "bool", "decimal", "datetime", "email", "void"];
 
-fn completion_items(source: &str, offset: usize, syms: &Symbols) -> Vec<(String, u32)> {
+fn completion_items(source: &str, offset: usize, syms: &Symbols, types: &std::collections::HashMap<wpx_ast::Span, wpx_check::Ty>) -> Vec<(String, u32)> {
     let upto = &source[..offset.min(source.len())];
     let line_start = upto.rfind('\n').map(|i| i + 1).unwrap_or(0);
     let line_prefix = &upto[line_start..];
@@ -217,7 +227,30 @@ fn completion_items(source: &str, offset: usize, syms: &Symbols) -> Vec<(String,
                 }
                 return items;
             }
-            _ => {}
+            _ => {
+                // Instance member completion via checker types: find the
+                // ident expr ending exactly at the dot.
+                let dot_offset = line_start + dot;
+                for (span, ty) in types.iter() {
+                    if span.end as usize == dot_offset {
+                        if let wpx_check::Ty::Instance(type_name) = ty {
+                            if let Some(fields) = syms.models.get(type_name) {
+                                for f in fields {
+                                    push(f, 5, &mut items);
+                                }
+                            }
+                            if let Some(methods) = syms.model_methods.get(type_name) {
+                                for mname in methods {
+                                    push(mname, 3, &mut items);
+                                }
+                            }
+                            if !items.is_empty() {
+                                return items;
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -271,6 +304,8 @@ struct Server {
     shutdown: bool,
     reported: HashSet<String>,
     symbols: Symbols,
+    /// Types from the last recompute (span -> Ty), for member completion.
+    last_types: std::collections::HashMap<wpx_ast::Span, wpx_check::Ty>,
 }
 
 impl Server {
@@ -281,6 +316,7 @@ impl Server {
             shutdown: false,
             reported: HashSet::new(),
             symbols: Symbols::default(),
+            last_types: std::collections::HashMap::new(),
         }
     }
 
@@ -342,7 +378,8 @@ impl Server {
                                         (path_to_uri(&root.join(&f.path)), text)
                                     })
                                     .collect();
-                                let (mut ds, _) = check_resolved_with_types(&resolved);
+                                let (mut ds, types) = check_resolved_with_types(&resolved);
+                                self.last_types = types;
                                 ds.extend(load_diags);
                                 (files, ds)
                             }
@@ -381,7 +418,8 @@ impl Server {
                 files.push((uri.clone(), text.clone()));
                 match resolve_project("app", &pkgs) {
                     Ok(resolved) => {
-                        let (ds, _) = check_resolved_with_types(&resolved);
+                        let (ds, types) = check_resolved_with_types(&resolved);
+                        self.last_types = types;
                         all.extend(ds);
                     }
                     Err(ds) => all.extend(ds),
@@ -551,7 +589,7 @@ impl Server {
                             let sources: Vec<String> = self.docs.values().cloned().collect();
                             self.symbols = scan_symbols(&sources);
                         }
-                        let raw = completion_items(source, offset, &self.symbols);
+                        let raw = completion_items(source, offset, &self.symbols, &self.last_types);
                         let items: Vec<Json> = raw
                             .iter()
                             .map(|(label, kind)| {
@@ -657,25 +695,40 @@ mod tests {
     fn completion_contexts() {
         let syms = Symbols {
             models: [("Student".to_string(), vec!["name".to_string()])].into_iter().collect(),
+            model_methods: HashMap::new(),
             fns: vec!["helper".to_string()],
             components: vec!["badge".to_string()],
             types: vec!["Student".to_string()],
         };
         // permission: context
         let src = "endpoint GET \"/x\" {\n    permission: ";
-        let items = completion_items(src, src.len(), &syms);
+        let items = completion_items(src, src.len(), &syms, &std::collections::HashMap::new());
         assert!(items.iter().any(|(l, _)| l == "public"), "{items:?}");
         // Model. context
         let src = "let x = Student.";
-        let items = completion_items(src, src.len(), &syms);
+        let items = completion_items(src, src.len(), &syms, &std::collections::HashMap::new());
         assert!(items.iter().any(|(l, _)| l == "find_or_fail"), "{items:?}");
         // Order. context
         let src = "Order.";
-        let items = completion_items(src, src.len(), &syms);
+        let items = completion_items(src, src.len(), &syms, &std::collections::HashMap::new());
         assert!(items.iter().any(|(l, _)| l == "desc"), "{items:?}");
+        // Instance member completion via checker types.
+        let mut types = std::collections::HashMap::new();
+        types.insert(
+            wpx_ast::Span::new(0, 8, 15),
+            wpx_check::Ty::Instance("Student".to_string()),
+        );
+        let mut syms2 = syms.clone();
+        syms2
+            .model_methods
+            .insert("Student".to_string(), vec!["greet".to_string()]);
+        let src = "let y = student.";
+        let items = completion_items(src, src.len(), &syms2, &types);
+        assert!(items.iter().any(|(l, _)| l == "name"), "field completion: {items:?}");
+        assert!(items.iter().any(|(l, _)| l == "greet"), "method completion: {items:?}");
         // Default: keywords + fns
         let src = "fn f() { let x = ";
-        let items = completion_items(src, src.len(), &syms);
+        let items = completion_items(src, src.len(), &syms, &std::collections::HashMap::new());
         assert!(items.iter().any(|(l, _)| l == "helper"), "{items:?}");
         assert!(items.iter().any(|(l, _)| l == "return"), "{items:?}");
     }

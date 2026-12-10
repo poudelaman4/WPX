@@ -36,9 +36,12 @@ outside endpoints is E-WPX221. `use_state` outside `edit` is E-WPX221.
    an installed `vendor/` tree is copied into the artifact and
    required from the bootstrap. Regression:
    `composer_deps_require_installed_vendor`.
-   *Deferred (documented): Strauss-style namespace rewriting and
-   `composer audit` invocation (05 §3.4) — vendor currently loads
-   under its original namespaces.*
+   *Update (post-1.0 verification round): PSR-4 prefix rewriting is
+   now implemented during vendor copy (namespace/use declarations,
+   fully-qualified references, autoload map keys, and a regenerated
+   `prefixLengthsPsr4` block in `autoload_static.php`); verified
+   against a real `psr/log` install. `composer audit` invocation
+   remains deferred.*
 2. **Nullable columns bound through placeholders stored `0` instead
    of NULL** (wpdb `%d` semantics), defeating unique-nullable columns.
    Fixed with dynamic create column lists / explicit `NULL` assigns in
@@ -59,12 +62,14 @@ outside endpoints is E-WPX221. `use_state` outside `edit` is E-WPX221.
 
 ## Known limitations (documented, not hidden)
 
-- Predicates comparing a nullable field to a *null variable* (not the
-  `null` literal) bind via placeholders and compare against `0`;
-  literal-null comparisons compile to `IS NULL` correctly.
+- Predicates comparing a nullable field to a *null variable*:
+  fixed post-1.0 with branch-matched params (see validation log);
+  literal-null comparisons compile to `IS NULL`.
 - Taint analysis is intra- + summary-inter-procedural; field-sensitive
   record taint (one tainted field poisons the whole record variable)
   can over-flag, never under-flag.
-- No per-object (IDOR) authorization analysis — spec-deferred to a
-  reviewed diagnostic decision (see 7.5 notes).
-- Vendor namespace rewriting deferred (finding 1).
+- Per-object (IDOR) authorization: a scoped warning (E-WPX271)
+  covers `public` endpoints returning by-path-param finds; capability
+  endpoints remain the documented policy surface (3.4 §4.4).
+- `composer audit` invocation deferred (finding 1); namespace
+  rewriting implemented post-1.0 (see finding 1 update).

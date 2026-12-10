@@ -96,6 +96,9 @@ pub fn compile_with_manifest(
     match wpx_gen_js::generate_js(&program, &artifact.slug.clone(), &api_version) {
         Ok(js_files) => {
             for f in js_files {
+                if !f.line_maps.is_empty() {
+                    artifact.js_line_maps.insert(f.path.clone(), f.line_maps);
+                }
                 artifact.files.push(wpx_gen_php::GenFile { path: f.path, contents: f.contents });
             }
         }

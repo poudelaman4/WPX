@@ -1,0 +1,27 @@
+plugin Demo {
+    header {
+        name: "Demo"
+        slug: "demo"
+        version: "0.1.0"
+        requires: php ">=8.3", wordpress ">=6.5"
+        api: version "v1"
+    }
+
+    model Item {
+        storage: table
+        table: "items"
+        id: int { primary }
+        name: string
+        note: string?
+        qty: int
+    }
+
+    endpoint GET "/items" {
+        permission: capability("edit_posts")
+        params: { note: string?, min_qty: int = 0 }
+        return Item.all()
+            .where(Item.note == note)
+            .where(Item.qty >= min_qty)
+            .limit(10)
+    }
+}

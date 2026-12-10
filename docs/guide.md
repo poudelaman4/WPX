@@ -104,8 +104,8 @@ declared `postType`. Field options: `primary`, `default:`, `auto: now|uuid`,
 Money math note: `decimal` arithmetic is exact string arithmetic and
 multiplication *adds scales* — long `* decimal("1.01")` chains grow
 digit strings and slow down quadratically (measured in
-`docs/benchmarks.md`). Prefer int-cents-style accumulation or
-quantize at storage boundaries for hot paths.
+`docs/benchmarks.md`). Use `round(x, 2)` to quantize in chains, or
+int-cents-style accumulation for hot paths.
 
 ### Endpoints
 

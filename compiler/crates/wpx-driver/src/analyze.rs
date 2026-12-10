@@ -256,6 +256,10 @@ impl<'a> Walker<'a> {
                 }
             }
             WExprKind::EarlyExit { value } => self.expr(value, depth, context),
+            WExprKind::RoundDecimal { arg, places } => {
+                self.expr(arg, depth, context);
+                self.expr(places, depth, context);
+            }
             WExprKind::Convert { arg, .. } => self.expr(arg, depth, context),
             WExprKind::Success { value } => {
                 if let Some(v) = value {

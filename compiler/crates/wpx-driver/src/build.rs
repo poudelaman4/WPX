@@ -79,7 +79,7 @@ pub fn build_project(root: &Path, options: BuildOptions) -> BuildOutcome {
             return outcome;
         }
         copy_source_assets(&project.root, &root_out);
-        copy_vendor_tree(&project.root, &root_out);
+        copy_vendor_tree(&project.root, &root_out, &project.manifest.slug);
         written = artifact_ref
             .files
             .iter()
@@ -247,8 +247,118 @@ fn copy_source_assets(root: &Path, out_dir: &Path) {
 /// only runs when `vendor/autoload.php` exists. Namespace rewriting
 /// (Strauss-style, 05 §3.4) remains future work — the tree is copied
 /// verbatim and required from the bootstrap when present.
-fn copy_vendor_tree(root: &Path, out_dir: &Path) {
-    fn walk(src: &Path, rel: &Path, out_dir: &Path) {
+fn copy_vendor_tree(root: &Path, out_dir: &Path, slug: &str) {
+    // PSR-4 prefix map from the installed metadata: original prefix ->
+    // rewritten prefix under <RootNs>\Vendor\ (10.3 deferred item,
+    // implemented conservatively in 10.x: namespace/use declarations and
+    // fully-qualified references; string literals are not analyzed).
+    let root_ns = wpx_gen_php::slug_normalize(slug);
+    let mut prefixes: Vec<(String, String)> = Vec::new();
+    if let Ok(installed) = std::fs::read_to_string(root.join("vendor/composer/installed.json")) {
+        if let Some(pkgs) = crate::json::parse_json(&installed).and_then(|v| v.get("packages").cloned()) {
+            if let crate::json::Json::Arr(list) = pkgs {
+                for pkg in &list {
+                    if let Some(psr4) = pkg.get("autoload").and_then(|a| a.get("psr-4")) {
+                        if let crate::json::Json::Obj(map) = psr4 {
+                            for (prefix, _) in map {
+                                let orig = prefix.trim_end_matches('\\').to_string();
+                                if !orig.is_empty() {
+                                    prefixes.push((orig.clone(), format!("{root_ns}\\Vendor\\{orig}")));
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    prefixes.sort_by(|a, b| b.0.len().cmp(&a.0.len()));
+    prefixes.dedup();
+
+    fn rewrite_php(content: &str, prefixes: &[(String, String)], is_static: bool) -> String {
+        if prefixes.is_empty() {
+            return content.to_string();
+        }
+        let mut out_lines: Vec<String> = Vec::with_capacity(content.lines().count());
+        for line in content.lines() {
+            let mut line = line.to_string();
+            let trimmed_owned = line.trim_start().to_string();
+            let trimmed = trimmed_owned.as_str();
+            for (orig, new) in prefixes {
+                for lead in ["namespace ", "use ", "use function ", "use const "] {
+                    if let Some(rest) = trimmed.strip_prefix(lead) {
+                        if rest.starts_with(orig.as_str()) {
+                            // Rebuild with the new prefix after the lead-in.
+                            let indent_len = line.len() - trimmed.len();
+                            let mut rebuilt = line[..indent_len].to_string();
+                            rebuilt.push_str(lead);
+                            rebuilt.push_str(new);
+                            rebuilt.push_str(&rest[orig.len()..]);
+                            line = rebuilt;
+                        }
+                    }
+                }
+                // Fully-qualified inline references: \Orig\ -> \New\
+                let needle = format!("\\{orig}\\");
+                if line.contains(&needle) {
+                    line = line.replace(&needle, &format!("\\{new}\\"));
+                }
+                // Quoted map keys ('Orig\\' => / 'Orig\Class' =>) in generated autoload files.
+                let needle_q = format!("'{}\\\\", orig.replace('\\', "\\\\"));
+                if line.contains(&needle_q) {
+                    line = line.replace(&needle_q, &format!("'{}\\\\", new.replace('\\', "\\\\")));
+                }
+            }
+            out_lines.push(line);
+        }
+        let mut out = out_lines.join("\n");
+        if content.ends_with('\n') {
+            out.push('\n');
+        }
+        if is_static {
+            out = fix_static_prefix_lengths(&out, prefixes);
+        }
+        out
+    }
+
+    /// Regenerate the $prefixLengthsPsr4 block of autoload_static.php from
+    /// the rewritten prefixes (correct first-letter buckets + lengths).
+    fn fix_static_prefix_lengths(content: &str, prefixes: &[(String, String)]) -> String {
+        let Some(start) = content.find("public static $prefixLengthsPsr4") else {
+            return content.to_string();
+        };
+        let Some(end_rel) = content[start..].find("\n    );") else {
+            return content.to_string();
+        };
+        let end = start + end_rel + "\n    );".len();
+        let mut by_letter: std::collections::BTreeMap<char, Vec<String>> = std::collections::BTreeMap::new();
+        for (_, new) in prefixes {
+            if let Some(first) = new.chars().next() {
+                by_letter.entry(first).or_default().push(new.clone());
+            }
+        }
+        let mut block = String::from("public static $prefixLengthsPsr4 = array (\n");
+        for (letter, prefs) in &by_letter {
+            block.push_str(&format!("        '{letter}' =>\n        array (\n"));
+            let mut sorted = prefs.clone();
+            sorted.sort();
+            sorted.dedup();
+            for pref in sorted {
+                let len = pref.len() + 1; // trailing backslash
+                let escaped = pref.replace('\\', "\\\\");
+                block.push_str(&format!("            '{escaped}\\\\' => {len},\n"));
+            }
+            block.push_str("        ),\n");
+        }
+        block.push_str("    );");
+        let mut out = String::with_capacity(content.len());
+        out.push_str(&content[..start]);
+        out.push_str(&block);
+        out.push_str(&content[end..]);
+        out
+    }
+
+    fn walk(src: &Path, rel: &Path, out_dir: &Path, prefixes: &[(String, String)]) {
         let Ok(entries) = std::fs::read_dir(src) else { return };
         let mut paths: Vec<PathBuf> = entries.flatten().map(|e| e.path()).collect();
         paths.sort();
@@ -256,12 +366,21 @@ fn copy_vendor_tree(root: &Path, out_dir: &Path) {
             let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
             let rel_path = rel.join(&name);
             if path.is_dir() {
-                walk(&path, &rel_path, out_dir);
+                walk(&path, &rel_path, out_dir, prefixes);
             } else if path.is_file() {
                 let dest = out_dir.join("vendor").join(&rel_path);
                 if !dest.exists() {
                     if let Some(parent) = dest.parent() {
                         let _ = std::fs::create_dir_all(parent);
+                    }
+                    let is_php = path.extension().map(|e| e == "php").unwrap_or(false);
+                    if is_php && !prefixes.is_empty() {
+                        if let Ok(text) = std::fs::read_to_string(&path) {
+                            let is_static = name == "autoload_static.php";
+                            let rewritten = rewrite_php(&text, prefixes, is_static);
+                            let _ = std::fs::write(&dest, rewritten);
+                            continue;
+                        }
                     }
                     let _ = std::fs::copy(&path, &dest);
                 }
@@ -269,6 +388,6 @@ fn copy_vendor_tree(root: &Path, out_dir: &Path) {
         }
     }
     if root.join("vendor/autoload.php").is_file() {
-        walk(&root.join("vendor"), Path::new(""), out_dir);
+        walk(&root.join("vendor"), Path::new(""), out_dir, &prefixes);
     }
 }

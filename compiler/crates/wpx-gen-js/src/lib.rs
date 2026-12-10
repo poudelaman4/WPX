@@ -18,6 +18,8 @@ use wpx_wpir::wpir::*;
 pub struct GenJsFile {
     pub path: String,
     pub contents: String,
+    /// Generated-line -> WPX span entries (9.5 JS maps).
+    pub line_maps: Vec<LineMapEntry>,
 }
 
 /// Filesystem stem for a block's JS asset: `/` and other non-word
@@ -70,6 +72,7 @@ struct Helpers {
     esc_html_post: bool,
     fragment: bool,
     use_state: bool,
+    round_decimal: bool,
     inspector_controls: bool,
     text_control: bool,
     toggle_control: bool,
@@ -90,6 +93,11 @@ fn helper_defs(h: &Helpers) -> String {
     if h.esc_html_post {
         out.push_str(
             "function __wpx_escHtmlPost(value) {\n  const d = document.createElement(\"div\");\n  d.innerHTML = String(value ?? \"\");\n  d.querySelectorAll(\"script, style, iframe, svg, math, form\").forEach(function (n) { n.remove(); });\n  return d.innerHTML;\n}\n\n",
+        );
+    }
+    if h.round_decimal {
+        out.push_str(
+            "function __wpx_roundDecimal(s, scale) {\n  let str = String(s ?? \"0\");\n  let neg = false;\n  if (str.startsWith(\"-\")) { neg = true; str = str.slice(1); }\n  const dot = str.indexOf(\".\");\n  const intPart = dot < 0 ? str : str.slice(0, dot);\n  const frac = dot < 0 ? \"\" : str.slice(dot + 1);\n  let digits = (intPart + frac).replace(/^0+(?=\\d)/, \"\");\n  if (digits === \"\") digits = \"0\";\n  const cur = frac.length;\n  if (scale >= cur) {\n    const f = frac.padEnd(scale, \"0\");\n    const res = scale === 0 ? intPart : intPart + \".\" + f;\n    return (neg && !/^0*$/.test(intPart + f) ? \"-\" : \"\") + res;\n  }\n  const drop = cur - scale;\n  let keep = digits.slice(0, Math.max(0, digits.length - drop));\n  const firstDropped = drop > 0 && digits.length > keep.length ? Number(digits[keep.length]) : 0;\n  if (firstDropped >= 5) {\n    const arr = keep.split(\"\");\n    let i = arr.length - 1;\n    let carry = 1;\n    while (i >= 0 && carry) { const d = Number(arr[i]) + carry; arr[i] = String(d % 10); carry = d >= 10 ? 1 : 0; i--; }\n    if (carry) arr.unshift(\"1\");\n    keep = arr.join(\"\");\n  }\n  if (/^0*$/.test(keep)) neg = false;\n  if (scale === 0) return (neg ? \"-\" : \"\") + (keep === \"\" ? \"0\" : keep);\n  const padded = keep.padStart(scale + 1, \"0\");\n  return (neg ? \"-\" : \"\") + padded.slice(0, padded.length - scale) + \".\" + padded.slice(padded.length - scale);\n}\n\n",
         );
     }
     out
@@ -392,6 +400,10 @@ impl Emitter {
                 }
                 Ok(format!("{{ {} }}", parts.join(", ")))
             }
+            WExprKind::RoundDecimal { arg, places } => {
+                self.helpers.round_decimal = true;
+                Ok(format!("__wpx_roundDecimal({}, {})", self.expr(arg)?, self.expr(places)?))
+            }
             WExprKind::Convert { kind, arg, .. } => match kind {
                 ConvertKind::Str => Ok(format!("String({})", self.expr(arg)?)),
                 _ => Err(self.unsupported("non-string conversions in edit bodies")),
@@ -497,6 +509,7 @@ fn collect_user_calls_expr(e: &WExpr, out: &mut Vec<String>, fn_names: &HashSet<
         WExprKind::Unary { expr, .. }
         | WExprKind::EarlyExit { value: expr, .. }
         | WExprKind::Convert { arg: expr, .. }
+        | WExprKind::RoundDecimal { arg: expr, .. }
         | WExprKind::Input { arg: expr }
         | WExprKind::FieldGet { receiver: expr, .. } => collect_user_calls_expr(expr, out, fn_names),
         WExprKind::Binary { lhs, rhs, .. } | WExprKind::Coalesce { lhs, rhs, .. } => {
@@ -931,18 +944,28 @@ fn gen_client_ts(program: &WpirProgram, slug: &str, api: &str) -> Option<String>
 pub fn generate_js(program: &WpirProgram, slug: &str, api: &str) -> Result<Vec<GenJsFile>, String> {
     // Top-level functions and components by emitted JS name (8.2/8.4;
     // methods are not emitted).
-    let mut fn_map: HashMap<String, (Vec<String>, &Vec<WStmt>)> = HashMap::new();
+    let mut fn_map: HashMap<String, (Vec<String>, &Vec<WStmt>, wpx_ast::Span, String)> = HashMap::new();
     for m in &program.modules {
         for d in &m.decls {
             match d {
                 WDecl::Fn(f) => {
                     fn_map.entry(f.name.clone()).or_insert_with(|| {
-                        (f.params.iter().map(|p| p.name.clone()).collect(), &f.body)
+                        (
+                            f.params.iter().map(|p| p.name.clone()).collect(),
+                            &f.body,
+                            f.span,
+                            format!("fn {}", f.name),
+                        )
                     });
                 }
                 WDecl::Component(c) => {
                     fn_map.entry(component_fn_name(&c.name)).or_insert_with(|| {
-                        (c.params.iter().map(|p| p.name.clone()).collect(), &c.body)
+                        (
+                            c.params.iter().map(|p| p.name.clone()).collect(),
+                            &c.body,
+                            c.span,
+                            format!("component {}", c.name),
+                        )
                     });
                 }
                 _ => {}
@@ -967,7 +990,7 @@ pub fn generate_js(program: &WpirProgram, slug: &str, api: &str) -> Result<Vec<G
                 if !seen.insert(name.clone()) {
                     continue;
                 }
-                if let Some((_, body)) = fn_map.get(&name) {
+                if let Some((_, body, _, _)) = fn_map.get(&name) {
                     reachable.push(name.clone());
                     collect_user_calls_stmts(body, &mut queue, &fn_names);
                 } else {
@@ -985,16 +1008,23 @@ pub fn generate_js(program: &WpirProgram, slug: &str, api: &str) -> Result<Vec<G
             };
             let fn_name = edit_fn_name(&b.name);
 
-            let mut fn_code = String::new();
+            // Emit reachable fns/components first (helpers flags settle),
+            // then assemble in file order with line tracking (9.5 maps).
+            let mut fn_chunks: Vec<(String, Option<(wpx_ast::Span, String)>)> = Vec::new();
             for name in &reachable {
-                let (param_names, body) = &fn_map[name];
+                let (param_names, body, span, label) = &fn_map[name];
                 let params: Vec<String> = param_names.iter().map(|p| js_ident(p)).collect();
                 let body_code = em.stmts(body, "  ")?;
-                fn_code.push_str(&format!("function {}({}) {{\n{}}}\n\n", js_ident(name), params.join(", "), body_code));
+                let chunk = format!("function {}({}) {{\n{}}}\n\n", js_ident(name), params.join(", "), body_code);
+                fn_chunks.push((chunk, Some((*span, label.clone()))));
             }
             let body_code = em.stmts(&edit.body, "  ")?;
+            let edit_params = match &edit.set_param {
+                Some(sp) => format!("{}, {}", js_ident(&edit.param), js_ident(sp)),
+                None => js_ident(&edit.param),
+            };
+            let edit_chunk = format!("function {}({}) {{\n{}}}\n\n", fn_name, edit_params, body_code);
 
-            let mut out = String::new();
             let mut imports = vec!["createElement".to_string()];
             if em.helpers.fragment {
                 imports.push("Fragment".to_string());
@@ -1002,10 +1032,11 @@ pub fn generate_js(program: &WpirProgram, slug: &str, api: &str) -> Result<Vec<G
             if em.helpers.use_state {
                 imports.push("useState".to_string());
             }
-            out.push_str(&format!("import {{ {} }} from \"@wordpress/element\";\n", imports.join(", ")));
-            out.push_str("import { registerBlockType } from \"@wordpress/blocks\";\n");
+            let mut chunks: Vec<(String, Option<(wpx_ast::Span, String)>)> = Vec::new();
+            chunks.push((format!("import {{ {} }} from \"@wordpress/element\";\n", imports.join(", ")), None));
+            chunks.push(("import { registerBlockType } from \"@wordpress/blocks\";\n".to_string(), None));
             if em.helpers.inspector_controls {
-                out.push_str("import { InspectorControls } from \"@wordpress/block-editor\";\n");
+                chunks.push(("import { InspectorControls } from \"@wordpress/block-editor\";\n".to_string(), None));
             }
             {
                 let mut comps: Vec<&str> = Vec::new();
@@ -1016,17 +1047,16 @@ pub fn generate_js(program: &WpirProgram, slug: &str, api: &str) -> Result<Vec<G
                     comps.push("ToggleControl");
                 }
                 if !comps.is_empty() {
-                    out.push_str(&format!("import {{ {} }} from \"@wordpress/components\";\n", comps.join(", ")));
+                    chunks.push((format!("import {{ {} }} from \"@wordpress/components\";\n", comps.join(", ")), None));
                 }
             }
-            out.push('\n');
-            out.push_str(&helper_defs(&em.helpers));
-            out.push_str(&fn_code);
-            let edit_params = match &edit.set_param {
-                Some(sp) => format!("{}, {}", js_ident(&edit.param), js_ident(sp)),
-                None => js_ident(&edit.param),
-            };
-            out.push_str(&format!("function {}({}) {{\n{}}}\n\n", fn_name, edit_params, body_code));
+            chunks.push(("\n".to_string(), None));
+            let helpers_text = helper_defs(&em.helpers);
+            if !helpers_text.is_empty() {
+                chunks.push((helpers_text, None));
+            }
+            chunks.extend(fn_chunks);
+            chunks.push((edit_chunk, Some((edit.span, format!("block {} edit", b.name)))));
             let mut reg: Vec<String> = Vec::new();
             if let Some(t) = &b.title {
                 reg.push(format!("title: {}", json_str(t)));
@@ -1036,22 +1066,39 @@ pub fn generate_js(program: &WpirProgram, slug: &str, api: &str) -> Result<Vec<G
             }
             reg.push(format!("edit: {fn_name}"));
             reg.push("save: function () { return null; }".to_string());
-            out.push_str(&format!(
-                "registerBlockType({}, {{\n  {}\n}});\n",
-                json_str(&b.name),
-                reg.join(",\n  ")
-            ));
+            chunks.push((format!("registerBlockType({}, {{\n  {}\n}});\n", json_str(&b.name), reg.join(",\n  ")), None));
+
+            let mut out = String::new();
+            let mut entries: Vec<LineMapEntry> = Vec::new();
+            let mut cursor: u32 = 0;
+            for (text, mapped) in &chunks {
+                let lines_here = text.matches('\n').count() as u32;
+                if let Some((span, label)) = mapped {
+                    for i in 0..lines_here {
+                        entries.push(LineMapEntry {
+                            gen_line: cursor + i + 1,
+                            file_id: span.file_id,
+                            start: span.start,
+                            end: span.end,
+                            decl: label.clone(),
+                        });
+                    }
+                }
+                out.push_str(text);
+                cursor += lines_here;
+            }
             files.push(GenJsFile {
                 path: format!("assets/blocks/{}/{}.js", block_asset_stem(&b.name), block_asset_stem(&b.name)),
                 contents: out,
+                line_maps: entries,
             });
         }
     }
     if let Some(types) = gen_types_dts(program) {
-        files.push(GenJsFile { path: "assets/api/types.d.ts".to_string(), contents: types });
+        files.push(GenJsFile { path: "assets/api/types.d.ts".to_string(), contents: types, line_maps: Vec::new() });
     }
     if let Some(client) = gen_client_ts(program, slug, api) {
-        files.push(GenJsFile { path: "assets/api/client.ts".to_string(), contents: client });
+        files.push(GenJsFile { path: "assets/api/client.ts".to_string(), contents: client, line_maps: Vec::new() });
     }
     Ok(files)
 }

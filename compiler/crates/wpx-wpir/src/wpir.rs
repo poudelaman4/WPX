@@ -259,6 +259,17 @@ pub struct WComponent {
 }
 
 /// Generated PHP/JS function name for a component.
+/// One generated line mapped to a WPX declaration span (9.5 source maps).
+#[derive(Clone, Debug)]
+pub struct LineMapEntry {
+    /// 1-based line number in the generated file.
+    pub gen_line: u32,
+    pub file_id: u32,
+    pub start: u32,
+    pub end: u32,
+    pub decl: String,
+}
+
 pub fn component_fn_name(name: &str) -> String {
     format!("__wpx_component_{}", name)
 }
@@ -356,6 +367,7 @@ pub enum WExprKind {
     Match { subject: Box<WExpr>, arms: Vec<(WPattern, WExpr)> },
     EarlyExit { value: Box<WExpr> },
     Convert { kind: ConvertKind, arg: Box<WExpr>, fallible: bool },
+    RoundDecimal { arg: Box<WExpr>, places: Box<WExpr> },
     Success { value: Option<Box<WExpr>> },
     Failure { code: Box<WExpr>, message: Box<WExpr> },
     Validated,
@@ -824,6 +836,13 @@ fn dump_expr(e: &WExpr, out: &mut String) {
             }
         }
         WExprKind::EarlyExit { value } => { out.push(' '); dump_expr(value, out); }
+        WExprKind::RoundDecimal { arg, places } => {
+            out.push_str(" round(");
+            dump_expr(arg, out);
+            out.push(',');
+            dump_expr(places, out);
+            out.push(')');
+        }
         WExprKind::Convert { kind, arg, fallible } => {
             out.push_str(&format!(" kind={:?} fallible={} arg=", kind, fallible));
             dump_expr(arg, out);
@@ -862,6 +881,7 @@ fn expr_tag(k: &WExprKind) -> &'static str {
         WExprKind::RecordLit(_) => "record",
         WExprKind::Match { .. } => "match",
         WExprKind::EarlyExit { .. } => "early-exit",
+        WExprKind::RoundDecimal { .. } => "round",
         WExprKind::Convert { .. } => "convert",
         WExprKind::Success { .. } => "success",
         WExprKind::Failure { .. } => "failure",
@@ -1189,6 +1209,10 @@ fn validate_expr(e: &WExpr, nn: bool, nt: bool, ntmpl: bool, npers: bool, tname:
             for (_, v) in arms { validate_expr(v, nn, nt, ntmpl, npers, tname, errs); }
         }
         WExprKind::EarlyExit { value } => validate_expr(value, nn, nt, ntmpl, npers, tname, errs),
+        WExprKind::RoundDecimal { arg, places } => {
+            validate_expr(arg, nn, nt, ntmpl, npers, tname, errs);
+            validate_expr(places, nn, nt, ntmpl, npers, tname, errs);
+        }
         WExprKind::Convert { arg, .. } => validate_expr(arg, nn, nt, ntmpl, npers, tname, errs),
         WExprKind::Success { value } => {
             if let Some(v) = value { validate_expr(v, nn, nt, ntmpl, npers, tname, errs); }

@@ -453,3 +453,39 @@ fn composer_deps_require_installed_vendor() {
     let boot = fs::read_to_string(t.path().join("dist/demo/demo.php")).unwrap();
     assert!(boot.contains("vendor/autoload.php"), "bootstrap must require vendor autoload:\n{boot}");
 }
+
+#[test]
+fn vendor_psr4_prefixes_are_rewritten() {
+    let t = TempDir::new("vendorrewrite");
+    t.write("wpx.toml", COMPOSER_MANIFEST);
+    t.write("plugin.wpx", STRICT_SOURCE);
+    // Minimal fake composer tree (offline; mirrors Composer 2 output shape).
+    t.write("vendor/autoload.php", "<?php\n");
+    t.write(
+        "vendor/composer/installed.json",
+        r#"{"packages":[{"name":"acme/lib","autoload":{"psr-4":{"Acme\\Lib\\":["src/"]}}}]}"#,
+    );
+    t.write(
+        "vendor/acme/lib/src/Thing.php",
+        "<?php\nnamespace Acme\\Lib;\nclass Thing {}\n",
+    );
+    t.write(
+        "vendor/composer/autoload_psr4.php",
+        "<?php\nreturn array(\n    'Acme\\\\Lib\\\\' => array($vendorDir . '/acme/lib/src'),\n);\n",
+    );
+    t.write(
+        "vendor/composer/autoload_static.php",
+        "<?php\nnamespace Composer\\Autoload;\nclass ComposerStaticInitX\n{\n    public static $prefixLengthsPsr4 = array (\n        'A' =>\n        array (\n            'Acme\\\\Lib\\\\' => 10,\n        ),\n    );\n    public static $prefixDirsPsr4 = array (\n        'Acme\\\\Lib\\\\' =>\n        array (\n            0 => __DIR__ . '/..' . '/acme/lib/src',\n        ),\n    );\n}\n",
+    );
+    let out = build_project(t.path(), BuildOptions { update_lock: false, write: true });
+    assert_eq!(out.exit_code, 0, "build failed: {:?}", out.diagnostics.iter().map(|d| &d.code).collect::<Vec<_>>());
+
+    let thing = fs::read_to_string(t.path().join("dist/demo/vendor/acme/lib/src/Thing.php")).unwrap();
+    assert!(thing.contains("namespace Demo\\Vendor\\Acme\\Lib;"), "namespace rewritten: {thing}");
+    let psr4 = fs::read_to_string(t.path().join("dist/demo/vendor/composer/autoload_psr4.php")).unwrap();
+    assert!(psr4.contains("'Demo\\\\Vendor\\\\Acme\\\\Lib\\\\'"), "psr4 key rewritten: {psr4}");
+    let statik = fs::read_to_string(t.path().join("dist/demo/vendor/composer/autoload_static.php")).unwrap();
+    // Bucket letter must be the new prefix's first letter, length = full prefix length.
+    assert!(statik.contains("'D' =>"), "static bucket relabelled:\n{statik}");
+    assert!(statik.contains("'Demo\\\\Vendor\\\\Acme\\\\Lib\\\\' => 21,"), "static length corrected:\n{statik}");
+}

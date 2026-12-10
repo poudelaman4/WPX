@@ -221,6 +221,10 @@ fn fold_expr(e: &mut WExpr) -> OptimizeStats {
         WExprKind::EarlyExit { value } => {
             st.add(&fold_expr(value));
         }
+        WExprKind::RoundDecimal { arg, places } => {
+            st.add(&fold_expr(arg));
+            st.add(&fold_expr(places));
+        }
         WExprKind::Convert { arg, .. } => {
             st.add(&fold_expr(arg));
         }

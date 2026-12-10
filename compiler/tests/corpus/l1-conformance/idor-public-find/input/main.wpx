@@ -1,0 +1,25 @@
+plugin Demo {
+    header {
+        name: "Demo"
+        slug: "demo"
+        version: "0.1.0"
+        requires: php ">=8.3", wordpress ">=6.5"
+        api: version "v1"
+    }
+
+    model Student {
+        storage: table
+        table: "students"
+        id: int { primary }
+        name: string
+    }
+
+    endpoint GET "/students/{id}" {
+        permission: public
+        let sid = int(id)
+        if sid == null {
+            return failure("not_found", "No such student.")
+        }
+        return Student.find(sid)
+    }
+}

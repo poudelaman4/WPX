@@ -1,0 +1,10 @@
+{
+  "apiVersion": 3,
+  "name": "demo/price",
+  "title": "Price",
+  "attributes": {
+    "amount": { "type": "string" }
+  },
+  "editorScript": "file:./demo-price.js",
+  "textdomain": "demo"
+}

@@ -75,6 +75,7 @@ WPX lets developers write less repetitive code, build more securely, and retain 
   - 10.5 Developer Feedback ✅ — dogfood run + friction log (`docs/feedback.md`); guide corrections landed
   - 10.6 Stable Release ✅ — v1.0.0 (CHANGELOG + release tarball + sha256; committed + tagged by owner request)
   - 10.7 Ecosystem ✅ — `wpx pack`/`wpx add`, registry index format + example, CONTRIBUTING/SECURITY/templates
+  - Post-1.0 verification ✅ — WP 6.5–7.2 cells executed; vendor PSR-4 rewrite, JS maps, IDOR/element warnings, Decimal `round()`
 
 ## Key Principles
 

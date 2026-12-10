@@ -43,10 +43,11 @@ Executed and verified:
    (`(int)null === 0` in PHP), corrupting NULL reads (and string
    nullables read as `""`). Fixed: ternary null check in `cast_code`.
 
-Known remaining limitation from this pass: predicates comparing a
-nullable field to a *variable* that is null at runtime still bind via
-placeholders (literal-null comparisons compile to `IS NULL` correctly);
-variable-null comparisons are documented as a follow-up.
+Fixed in the same pass (post-10.1): variable-null predicate
+comparisons now emit a runtime ternary (`IS NULL` vs placeholder with
+branch-matched params — the first attempt shifted later bindings and
+was caught by the live LIMIT check; the params-expression form is the
+verified fix).
 
 ## 10.2 Compatibility matrix
 
@@ -59,11 +60,14 @@ Executed cells:
 | PHP 8.5.12 (CLI) × WP 6.5 | WP 6.5 installed fresh beside 7.2; zip install + activation + REST create/list/detail + block render all pass identically |
 | PHP 8.5.12 (built-in server) × WP 6.5 | 10.4 HTTP bench: WPX vs native endpoint median ratio 1.01× (payloads identical); block render ratio 1.15× vs native block |
 | PHP 8.2.29 (lint only) | All generated PHP files lint clean under 8.2 — generated syntax needs nothing 8.3-specific; the 8.3 floor is *policy* (E-WPX267), enforced: `requires: php ">=8.2"` fails `wpx check` with E-WPX267 (verified after fixing a fast-path regression where check skipped header-matrix diags) |
+| PHP 8.5 (CLI) × WP 6.6 / 6.7 / 6.8 / 7.0 / 7.1 | Fresh installs of each version beside the others (same Local MySQL, separate databases); student-manager zip installs, activates, and passes the identical REST lifecycle smoke on every version |
+| PHP 8.3.31 / 8.4.23 (static CLI, bench-level) | Generated code executes correctly under both (decimal/query/validate benches, ratios consistent with 8.5); full-WP runtime not run — static builds lack the `mysqli` extension WordPress requires |
 
-Unexecuted cells (binaries unavailable in this environment; **not**
-claimed): PHP 8.3, PHP 8.4 (no Local service installed for either),
-WP 6.6–7.1. The supported matrix remains PHP 8.3–8.5 × WP ≥ 6.5 per
-the 3.6 pair rule; each additional cell needs its own execution.
+Remaining unexecuted (documented, **not** claimed): PHP 8.3/8.4 ×
+full WordPress HTTP runtime (no `mysqli`-capable 8.3/8.4 binary
+available in this environment), and FPM-level HTTP cells per WP
+version beyond 7.2. The supported matrix remains PHP 8.3–8.5 ×
+WP ≥ 6.5 per the 3.6 pair rule.
 
 Regression found during 10.2: the 9.1 `check` fast path omitted
 header-matrix/manifest diagnostics, so E-WPX267/E-WPX244 were not

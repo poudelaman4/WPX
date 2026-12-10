@@ -1,0 +1,34 @@
+plugin Demo {
+    header {
+        name: "Demo"
+        slug: "demo"
+        version: "0.1.0"
+        requires: php ">=8.3", wordpress ">=6.5"
+        api: version "v1"
+    }
+
+    fn quantize(x: decimal): decimal {
+        return round(x, 2)
+    }
+
+    block "demo/price" {
+        permission: public
+        title: "Price"
+        attributes {
+            amount: decimal
+        }
+
+        render(attributes) {
+            return template {
+                span { quantize(attributes.amount) }
+            }
+        }
+
+        edit(attributes) {
+            let shown = quantize(attributes.amount)
+            return template {
+                span { shown }
+            }
+        }
+    }
+}

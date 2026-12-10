@@ -1,0 +1,17 @@
+wpir-dump/v1
+(module package=app file=main.wpx file_id=1
+  (fn name=quantize pub=false ret=decimal(carried) span=f1:180-247 params=[x:decimal(carried),]
+    (return span=f1:223-241 (round ty=decimal(carried) span=f1:230-241 round((ident ty=decimal(carried) span=f1:236-237 name=x),(lit ty=int span=f1:239-240 value=int(2)))))
+  )
+  (block name=demo/price pub=false title=Price category= permission=public span=f1:253-690
+    (attribute name=amount ty=decimal(carried) default=-)
+    (render param=attributes span=f1:392-519
+      (return span=f1:425-509 (template ty=string span=f1:432-509(template (element tag=span (element tag=quantize attr(=Attr (field-get ty=decimal(carried) span=f1:475-492 field=amount receiver=(ident ty={amount:decimal(carried)} span=f1:475-485 name=attributes))))))))
+    )
+  )
+)
+(registrations
+  (group action=init priority=9
+    (block package=app file=main.wpx decl=1 span=f1:253-690)
+  )
+)

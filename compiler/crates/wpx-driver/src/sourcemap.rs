@@ -63,7 +63,7 @@ fn path_components(p: &Path) -> Vec<String> {
 /// Append `wpx/sourcemap.json` and per-file `.php.map` artifacts.
 /// `output` is the manifest output dir name (default `dist`).
 pub fn build_maps(artifact: &mut GeneratedArtifact, resolved: &ResolvedProject, packages: &[PackageInput], output: &str) {
-    if artifact.line_maps.is_empty() {
+    if artifact.line_maps.is_empty() && artifact.js_line_maps.is_empty() {
         return;
     }
     // file_id -> (display path, source text)
@@ -84,10 +84,19 @@ pub fn build_maps(artifact: &mut GeneratedArtifact, resolved: &ResolvedProject, 
 
     // Index JSON: {version:1, files:{genpath:[{line,file,start,end,decl}]}}
     let mut index_files: Vec<(String, Json)> = Vec::new();
-    let mut gen_paths: Vec<String> = artifact.line_maps.keys().cloned().collect();
+    let mut gen_paths: Vec<String> = artifact
+        .line_maps
+        .keys()
+        .chain(artifact.js_line_maps.keys())
+        .cloned()
+        .collect();
     gen_paths.sort();
     for gen_path in &gen_paths {
-        let entries = &artifact.line_maps[gen_path];
+        let entries = artifact
+            .line_maps
+            .get(gen_path)
+            .or_else(|| artifact.js_line_maps.get(gen_path))
+            .unwrap();
         let mut items: Vec<Json> = Vec::new();
         for e in entries {
             let (file, _) = by_id.get(&e.file_id).cloned().unwrap_or_default();
@@ -110,9 +119,13 @@ pub fn build_maps(artifact: &mut GeneratedArtifact, resolved: &ResolvedProject, 
         contents: render_json(&index),
     });
 
-    // Standard v3 maps per generated PHP file.
+    // Standard v3 maps per generated file (PHP and JS).
     for gen_path in &gen_paths {
-        let entries = &artifact.line_maps[gen_path];
+        let entries = artifact
+            .line_maps
+            .get(gen_path)
+            .or_else(|| artifact.js_line_maps.get(gen_path))
+            .unwrap();
         // Distinct sources in first-use order.
         let mut sources: Vec<(u32, String, String)> = Vec::new(); // (file_id, rel display path, source)
         let mut src_index: std::collections::HashMap<u32, usize> = std::collections::HashMap::new();

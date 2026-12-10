@@ -1192,6 +1192,33 @@ impl Checker {
                 let _ = self.walk_stmt(s);
             }
         }
+        // D-191: public endpoint returning a by-path-param find with no
+        // comparison anywhere in the body (object-level auth is the
+        // author's explicit job, 3.4 §4.4).
+        let is_public = e.items.iter().any(|it| {
+            matches!(it, EndpointItem::Permission { permission, .. } if permission.kind == PermissionKind::Public)
+        });
+        if is_public {
+            let path_params: std::collections::HashSet<String> = extract_path_param_names(&e.path).into_iter().collect();
+            let stmts: Vec<&Statement> = e
+                .items
+                .iter()
+                .filter_map(|it| match it {
+                    EndpointItem::Statement(s) => Some(s),
+                    _ => None,
+                })
+                .collect();
+            let owned: Vec<Statement> = stmts.iter().map(|s| (*s).clone()).collect();
+            let derived = derived_path_vars(&owned, &path_params);
+            let mut has_find = false;
+            let mut has_compare = false;
+            for stmt in &owned {
+                scan_idor_stmt(stmt, &derived, &mut has_find, &mut has_compare);
+            }
+            if has_find && !has_compare {
+                self.warn("E-WPX271", "public endpoint returns an object fetched by path parameter without any comparison (object-level authorization is the author's responsibility)".to_string(), e.span, Some("scope the query by owner or compare instance fields before returning"));
+            }
+        }
         self.ctx = saved_ctx;
         self.cur_return = saved_ret;
         self.cur_self = saved_self;
@@ -2103,6 +2130,19 @@ impl Checker {
                 }
                 return Ty::Nullable(Box::new(Ty::Str));
             }
+            "round" => {
+                // D-193: Decimal quantization intrinsic.
+                if args.len() != 2 {
+                    self.err("E-WPX260", "round takes a decimal and a scale".to_string(), span, None);
+                    for a in args {
+                        self.check_expr(a, None);
+                    }
+                    return Ty::Decimal { scale: None };
+                }
+                self.check_arg(&args[0], &Ty::Decimal { scale: None });
+                self.check_arg(&args[1], &Ty::Int);
+                return Ty::Decimal { scale: None };
+            }
             "use_state" => {
                 // 8.2 (D-180): React state, block edit bodies only.
                 if self.ctx != FnCtx::Edit {
@@ -2941,6 +2981,15 @@ impl Checker {
                     }
                 }
                 TemplateItem::Element { name: tag_name, args, body, .. } => {
+                    // 8.4/D-192: underscore element names that are not declared
+                    // components are almost always mistyped function calls
+                    // (call-shaped template items are elements by D-74).
+                    if tag_name.name.contains('_')
+                        && !self.tables.components.contains_key(&tag_name.name)
+                        && !matches!(tag_name.name.as_str(), "inspector_controls" | "text_control" | "toggle_control")
+                    {
+                        self.warn("E-WPX272", format!("unknown element `{}` (function calls in templates use output form or a component)", tag_name.name), tag_name.span, None);
+                    }
                     // 8.4: component invocation (declared component name wins over a tag).
                     if let Some(comp_params) = self.tables.components.get(&tag_name.name).cloned() {
                         if body.as_ref().map(|b| !b.is_empty()).unwrap_or(false) {
@@ -3416,6 +3465,256 @@ impl<'a> SinkScan<'a> {
                 Statement::Break { .. } | Statement::Continue { .. } | Statement::UnsafePhp { .. } => {}
             }
         }
+    }
+}
+
+fn expr_contains_any_ident(e: &Expr, names: &std::collections::HashSet<String>) -> bool {
+    match e {
+        Expr::Ident(id) => names.contains(&id.name),
+        Expr::Lit { .. } | Expr::Empty { .. } | Expr::Self_ { .. } => false,
+        Expr::Unary { expr, .. } | Expr::Try { expr, .. } => expr_contains_any_ident(expr, names),
+        Expr::Binary { lhs, rhs, .. } | Expr::Coalesce { lhs, rhs, .. } => {
+            expr_contains_any_ident(lhs, names) || expr_contains_any_ident(rhs, names)
+        }
+        Expr::Member { target, .. } => expr_contains_any_ident(target, names),
+        Expr::Index { target, index, .. } => {
+            expr_contains_any_ident(target, names) || expr_contains_any_ident(index, names)
+        }
+        Expr::Call { target, args, .. } => {
+            expr_contains_any_ident(target, names) || args.iter().any(|a| expr_contains_any_ident(a, names))
+        }
+        Expr::List { items, .. } => items.iter().any(|i| expr_contains_any_ident(i, names)),
+        Expr::Record { entries, .. } => entries.iter().any(|en| expr_contains_any_ident(&en.value, names)),
+        Expr::Match { subject, arms, .. } => {
+            expr_contains_any_ident(subject, names) || arms.iter().any(|a| expr_contains_any_ident(&a.value, names))
+        }
+        Expr::Template { items, .. } => items.iter().any(|it| match it {
+            TemplateItem::Output(e) => expr_contains_any_ident(e, names),
+            TemplateItem::Element { args, body, .. } => {
+                let in_args = match args {
+                    ElementArgs::Attrs(attrs) => attrs.iter().any(|a| expr_contains_any_ident(&a.value, names)),
+                    ElementArgs::Expr(ex) => expr_contains_any_ident(ex, names),
+                    ElementArgs::None => false,
+                };
+                in_args
+                    || body
+                        .as_ref()
+                        .map(|b| b.iter().any(|x| matches!(x, TemplateItem::Output(e) if expr_contains_any_ident(e, names))))
+                        .unwrap_or(false)
+            }
+            TemplateItem::TableOf { query, .. } => expr_contains_any_ident(query, names),
+            _ => false,
+        }),
+        Expr::Block(b) => b.statements.iter().any(|s| stmt_contains_ident(s, names)),
+    }
+}
+
+fn stmt_contains_ident(s: &Statement, names: &std::collections::HashSet<String>) -> bool {
+    match s {
+        Statement::Let { value, .. } | Statement::Const { value, .. } => expr_contains_any_ident(value, names),
+        Statement::Assign { target, value, .. } => {
+            expr_contains_any_ident(target, names) || expr_contains_any_ident(value, names)
+        }
+        Statement::Return { value, .. } => value.as_ref().map(|v| expr_contains_any_ident(v, names)).unwrap_or(false),
+        Statement::If { condition, then_block, else_ifs, else_block, .. } => {
+            expr_contains_any_ident(condition, names)
+                || then_block.statements.iter().any(|x| stmt_contains_ident(x, names))
+                || else_ifs.iter().any(|(c, b)| {
+                    expr_contains_any_ident(c, names) || b.statements.iter().any(|x| stmt_contains_ident(x, names))
+                })
+                || else_block.as_ref().map(|b| b.statements.iter().any(|x| stmt_contains_ident(x, names))).unwrap_or(false)
+        }
+        Statement::For { iterable, body, .. } => {
+            expr_contains_any_ident(iterable, names) || body.statements.iter().any(|x| stmt_contains_ident(x, names))
+        }
+        Statement::While { condition, body, .. } => {
+            expr_contains_any_ident(condition, names) || body.statements.iter().any(|x| stmt_contains_ident(x, names))
+        }
+        Statement::Transaction { body, .. } => body.statements.iter().any(|x| stmt_contains_ident(x, names)),
+        Statement::Expr { expr, .. } => expr_contains_any_ident(expr, names),
+        _ => false,
+    }
+}
+
+fn scan_idor_expr(e: &Expr, path_params: &std::collections::HashSet<String>, has_find: &mut bool, has_compare: &mut bool) {
+    match e {
+        Expr::Call { target, args, .. } => {
+            if let Expr::Member { target: recv, name, .. } = &**target {
+                if let Expr::Ident(rid) = &**recv {
+                    if rid.name.chars().next().is_some_and(|c| c.is_ascii_uppercase())
+                        && matches!(name.name.as_str(), "find" | "find_or_fail" | "lock")
+                    {
+                        if args.first().map(|a| expr_contains_any_ident(a, path_params)).unwrap_or(false) {
+                            *has_find = true;
+                        }
+                    }
+                }
+            }
+            scan_idor_expr(target, path_params, has_find, has_compare);
+            for a in args {
+                scan_idor_expr(a, path_params, has_find, has_compare);
+            }
+        }
+        Expr::Binary { op, lhs, rhs, .. } => {
+            // Null guards (sid == null) are not ownership comparisons.
+            let null_side = |e: &Expr| matches!(e, Expr::Lit { value: wpx_ast::Literal::Null, .. });
+            if matches!(op, BinOp::Eq | BinOp::Ne) && !null_side(lhs) && !null_side(rhs) {
+                *has_compare = true;
+            }
+            scan_idor_expr(lhs, path_params, has_find, has_compare);
+            scan_idor_expr(rhs, path_params, has_find, has_compare);
+        }
+        Expr::Unary { expr, .. } | Expr::Try { expr, .. } => scan_idor_expr(expr, path_params, has_find, has_compare),
+        Expr::Coalesce { lhs, rhs, .. } => {
+            scan_idor_expr(lhs, path_params, has_find, has_compare);
+            scan_idor_expr(rhs, path_params, has_find, has_compare);
+        }
+        Expr::Member { target, .. } => scan_idor_expr(target, path_params, has_find, has_compare),
+        Expr::Index { target, index, .. } => {
+            scan_idor_expr(target, path_params, has_find, has_compare);
+            scan_idor_expr(index, path_params, has_find, has_compare);
+        }
+        Expr::List { items, .. } => {
+            for i in items {
+                scan_idor_expr(i, path_params, has_find, has_compare);
+            }
+        }
+        Expr::Record { entries, .. } => {
+            for en in entries {
+                scan_idor_expr(&en.value, path_params, has_find, has_compare);
+            }
+        }
+        Expr::Match { subject, arms, .. } => {
+            scan_idor_expr(subject, path_params, has_find, has_compare);
+            for a in arms {
+                scan_idor_expr(&a.value, path_params, has_find, has_compare);
+            }
+        }
+        Expr::Template { items, .. } => {
+            for it in items {
+                match it {
+                    TemplateItem::Output(ex) => scan_idor_expr(ex, path_params, has_find, has_compare),
+                    TemplateItem::Element { args, body, .. } => {
+                        if let ElementArgs::Attrs(attrs) = args {
+                            for a in attrs {
+                                scan_idor_expr(&a.value, path_params, has_find, has_compare);
+                            }
+                        } else if let ElementArgs::Expr(ex) = args {
+                            scan_idor_expr(ex, path_params, has_find, has_compare);
+                        }
+                        if let Some(b) = body {
+                            for x in b {
+                                if let TemplateItem::Output(ex) = x {
+                                    scan_idor_expr(ex, path_params, has_find, has_compare);
+                                }
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+        Expr::Block(b) => {
+            for s in &b.statements {
+                scan_idor_stmt(s, path_params, has_find, has_compare);
+            }
+        }
+        Expr::Lit { .. } | Expr::Ident(_) | Expr::Empty { .. } | Expr::Self_ { .. } => {}
+    }
+}
+
+fn collect_lets(stmts: &[Statement], out: &mut Vec<(String, Expr)>) {
+    for s in stmts {
+        match s {
+            Statement::Let { name: BindingName::Name(n), value, .. } => {
+                out.push((n.name.clone(), value.clone()));
+            }
+            Statement::If { then_block, else_ifs, else_block, .. } => {
+                collect_lets(&then_block.statements, out);
+                for (_, b) in else_ifs {
+                    collect_lets(&b.statements, out);
+                }
+                if let Some(b) = else_block {
+                    collect_lets(&b.statements, out);
+                }
+            }
+            Statement::For { body, .. } | Statement::While { body, .. } | Statement::Transaction { body, .. } => {
+                collect_lets(&body.statements, out);
+            }
+            _ => {}
+        }
+    }
+}
+
+fn derived_path_vars(stmts: &[Statement], path_params: &std::collections::HashSet<String>) -> std::collections::HashSet<String> {
+    let mut lets: Vec<(String, Expr)> = Vec::new();
+    collect_lets(stmts, &mut lets);
+    let mut derived: std::collections::HashSet<String> = path_params.clone();
+    loop {
+        let mut changed = false;
+        for (name, value) in &lets {
+            if !derived.contains(name) && expr_contains_any_ident(value, &derived) {
+                derived.insert(name.clone());
+                changed = true;
+            }
+        }
+        if !changed {
+            break;
+        }
+    }
+    derived
+}
+
+fn scan_idor_stmt(s: &Statement, path_params: &std::collections::HashSet<String>, has_find: &mut bool, has_compare: &mut bool) {
+    match s {
+        Statement::Let { value, .. } | Statement::Const { value, .. } => {
+            scan_idor_expr(value, path_params, has_find, has_compare)
+        }
+        Statement::Assign { target, value, .. } => {
+            scan_idor_expr(target, path_params, has_find, has_compare);
+            scan_idor_expr(value, path_params, has_find, has_compare);
+        }
+        Statement::Return { value, .. } => {
+            if let Some(v) = value {
+                scan_idor_expr(v, path_params, has_find, has_compare);
+            }
+        }
+        Statement::If { condition, then_block, else_ifs, else_block, .. } => {
+            scan_idor_expr(condition, path_params, has_find, has_compare);
+            for x in &then_block.statements {
+                scan_idor_stmt(x, path_params, has_find, has_compare);
+            }
+            for (c, b) in else_ifs {
+                scan_idor_expr(c, path_params, has_find, has_compare);
+                for x in &b.statements {
+                    scan_idor_stmt(x, path_params, has_find, has_compare);
+                }
+            }
+            if let Some(b) = else_block {
+                for x in &b.statements {
+                    scan_idor_stmt(x, path_params, has_find, has_compare);
+                }
+            }
+        }
+        Statement::For { iterable, body, .. } => {
+            scan_idor_expr(iterable, path_params, has_find, has_compare);
+            for x in &body.statements {
+                scan_idor_stmt(x, path_params, has_find, has_compare);
+            }
+        }
+        Statement::While { condition, body, .. } => {
+            scan_idor_expr(condition, path_params, has_find, has_compare);
+            for x in &body.statements {
+                scan_idor_stmt(x, path_params, has_find, has_compare);
+            }
+        }
+        Statement::Transaction { body, .. } => {
+            for x in &body.statements {
+                scan_idor_stmt(x, path_params, has_find, has_compare);
+            }
+        }
+        Statement::Expr { expr, .. } => scan_idor_expr(expr, path_params, has_find, has_compare),
+        _ => {}
     }
 }
 

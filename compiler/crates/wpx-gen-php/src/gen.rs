@@ -17,18 +17,11 @@ pub struct GeneratedArtifact {
     pub slug: String,
     /// Generated-line -> WPX span mapping (9.5), by generated file path.
     pub line_maps: std::collections::HashMap<String, Vec<LineMapEntry>>,
+    /// JS generated-line mappings by generated file path (filled by the
+    /// driver when merging wpx-gen-js output).
+    pub js_line_maps: std::collections::HashMap<String, Vec<LineMapEntry>>,
 }
 
-/// One generated line mapped to a WPX declaration span (decl granularity).
-#[derive(Clone, Debug)]
-pub struct LineMapEntry {
-    /// 1-based line number in the generated file.
-    pub gen_line: u32,
-    pub file_id: u32,
-    pub start: u32,
-    pub end: u32,
-    pub decl: String,
-}
 
 struct ModelGenInfo {
     ns: String,
@@ -139,7 +132,7 @@ pub fn generate_with_options(
     files.sort_by(|a, b| a.path.cmp(&b.path));
     let slug = gen.slug.clone();
     let _ = &mut gen;
-    GeneratedArtifact { files, slug, line_maps }
+    GeneratedArtifact { files, slug, line_maps, js_line_maps: std::collections::HashMap::new() }
 }
 
 fn sanitize_path(p: &str) -> String {
@@ -2351,8 +2344,6 @@ impl Gen {
         if let Ty::Decimal { scale: Some(s) } = to {
             match from {
                 Ty::Decimal { scale: Some(fs) } if fs == s => return code.to_string(),
-                Ty::Decimal { .. } => return format!("\\{}\\WPX\\Decimal::round({}, {})", self.root_ns, code, s),
-                Ty::Int => return format!("\\{}\\WPX\\Decimal::round((string)({}), {})", self.root_ns, code, s),
                 _ => {}
             }
         }
@@ -2420,6 +2411,12 @@ impl Gen {
                 pre.push(format!("{}{} = {};", indent, t, acode));
                 let code = self.convert_render(*kind, *fallible, &t, &arg.ty);
                 (pre, code)
+            }
+            WExprKind::RoundDecimal { arg, places } => {
+                let (mut pre, acode) = self.gen_expr_with_pre(arg, ctx, indent);
+                let (pre2, pcode) = self.gen_expr_with_pre(places, ctx, indent);
+                pre.extend(pre2);
+                (pre, format!("\\{}\\WPX\\Decimal::round({}, {})", self.root_ns, acode, pcode))
             }
             WExprKind::Template(t) => self.gen_template_with_pre(t, ctx, indent),
             WExprKind::Match { subject, arms } => self.gen_match_with_pre(subject, arms, e, ctx, indent),
@@ -2607,7 +2604,7 @@ impl Gen {
             ),
             WExprKind::Persistence(op) => self.gen_persistence(op, ctx),
             WExprKind::QueryPlan(plan) => self.gen_query_plan(plan, ctx),
-            WExprKind::Template(_) | WExprKind::Match { .. } | WExprKind::Block(_) | WExprKind::EarlyExit { .. } | WExprKind::Convert { .. } => {
+            WExprKind::Template(_) | WExprKind::Match { .. } | WExprKind::Block(_) | WExprKind::EarlyExit { .. } | WExprKind::Convert { .. } | WExprKind::RoundDecimal { .. } => {
                 let (pre, code) = self.gen_expr_with_pre(e, ctx, "    ");
                 if pre.is_empty() {
                     code
@@ -2807,8 +2804,8 @@ impl Gen {
     fn gen_query_plan(&self, plan: &WQueryPlan, ctx: &mut Ctx) -> String {
         let mut code = format!("\\{}\\WPX\\Query::make({}::class)", self.root_ns, self.class_ref(&plan.model));
         for pred in &plan.predicates {
-            let (sql, params) = self.predicate_sql(pred, &plan.model, ctx);
-            code.push_str(&format!("->where(\"{}\", [{}])", sql.replace('\\', "\\\\").replace('"', "\\\""), params.join(", ")));
+            let (sql_code, params_code) = self.predicate_sql(pred, &plan.model, ctx);
+            code.push_str(&format!("->where({}, {})", sql_code, params_code));
         }
         if let Some(sel) = &plan.select {
             let cols: Vec<String> = sel.iter().map(|c| format!("'{}'", escape_sq(c))).collect();
@@ -2826,7 +2823,16 @@ impl Gen {
         code
     }
 
-    fn predicate_sql(&self, p: &WPredicate, model: &str, ctx: &mut Ctx) -> (String, Vec<String>) {
+    /// Returns (SQL-fragment PHP code, bound-params PHP code).
+    /// Static fragments are quoted literals with literal param arrays;
+    /// nullable-value comparisons (Eq/Ne on a nullable field with a
+    /// nullable-typed value) emit a runtime ternary choosing
+    /// IS [NOT] NULL vs the placeholder form, with the params expression
+    /// matching the chosen branch (wpdb would otherwise shift bindings).
+    fn predicate_sql(&self, p: &WPredicate, model: &str, ctx: &mut Ctx) -> (String, String) {
+        fn quoted(sql: &str) -> String {
+            format!("\"{}\"", sql.replace('\\', "\\\\").replace('"', "\\\""))
+        }
         match p {
             WPredicate::Compare { field, op, value } => {
                 let sql_op = match op {
@@ -2837,37 +2843,72 @@ impl Gen {
                     BinOp::Gt => ">",
                     _ => ">=",
                 };
-                let ph = self.fields_by_type.get(model).and_then(|fs| fs.iter().find(|(n, _, _)| n == field)).map(|(_, t, _)| Self::ph_placeholder(t)).unwrap_or("%s");
-                (format!("`{}` {} {}", field, sql_op, ph), vec![self.gen_child(value, ctx)])
+                let field_ty = self
+                    .fields_by_type
+                    .get(model)
+                    .and_then(|fs| fs.iter().find(|(n, _, _)| n == field))
+                    .map(|(_, t, _)| t.clone());
+                let ph = field_ty
+                    .as_ref()
+                    .map(|t| Self::ph_placeholder(t))
+                    .unwrap_or("%s");
+                let vcode = self.gen_child(value, ctx);
+                let field_nullable = field_ty.as_ref().is_some_and(|t| t.is_nullable());
+                if field_nullable && value.ty.is_nullable() && matches!(op, BinOp::Eq | BinOp::Ne) {
+                    let t = ctx.fresh("pv");
+                    let null_sql = if *op == BinOp::Eq {
+                        format!("`{field}` IS NULL")
+                    } else {
+                        format!("`{field}` IS NOT NULL")
+                    };
+                    let cmp_sql = format!("`{field}` {sql_op} {ph}");
+                    let expr = format!(
+                        "(({} = {}) === null ? {} : {})",
+                        t, vcode, quoted(&null_sql), quoted(&cmp_sql)
+                    );
+                    let params = format!("({} === null ? [] : [{}])", t, t);
+                    return (expr, params);
+                }
+                (quoted(&format!("`{}` {} {}", field, sql_op, ph)), format!("[{}]", vcode))
             }
             WPredicate::IsNull { field, negated } => {
                 if *negated {
-                    (format!("`{}` IS NOT NULL", field), vec![])
+                    (quoted(&format!("`{}` IS NOT NULL", field)), "[]".to_string())
                 } else {
-                    (format!("`{}` IS NULL", field), vec![])
+                    (quoted(&format!("`{}` IS NULL", field)), "[]".to_string())
                 }
             }
             WPredicate::And(xs) => {
                 let mut sqls: Vec<String> = Vec::new();
-                let mut params: Vec<String> = Vec::new();
+                let mut param_codes: Vec<String> = Vec::new();
                 for x in xs {
-                    let (s, ps) = self.predicate_sql(x, model, ctx);
-                    sqls.push(s);
-                    params.extend(ps);
+                    let (sc, pc) = self.predicate_sql(x, model, ctx);
+                    sqls.push(sc);
+                    param_codes.push(pc);
                 }
-                (format!("({})", sqls.join(" AND ")), params)
+                let params = if param_codes.len() == 1 {
+                    param_codes.join(", ")
+                } else {
+                    format!("\\array_merge({})", param_codes.join(", "))
+                };
+                (format!("({})", sqls.join(" . \" AND \" . ")), params)
             }
             WPredicate::Or(xs) => {
                 let mut sqls: Vec<String> = Vec::new();
-                let mut params: Vec<String> = Vec::new();
+                let mut param_codes: Vec<String> = Vec::new();
                 for x in xs {
-                    let (s, ps) = self.predicate_sql(x, model, ctx);
-                    sqls.push(s);
-                    params.extend(ps);
+                    let (sc, pc) = self.predicate_sql(x, model, ctx);
+                    sqls.push(sc);
+                    param_codes.push(pc);
                 }
-                (format!("({})", sqls.join(" OR ")), params)
+                let params = if param_codes.len() == 1 {
+                    param_codes.join(", ")
+                } else {
+                    format!("\\array_merge({})", param_codes.join(", "))
+                };
+                (format!("({})", sqls.join(" . \" OR \" . ")), params)
             }
-            WPredicate::Expr(e) => (self.gen_child(e, ctx), vec![]),
+            WPredicate::Expr(e) => (self.gen_child(e, ctx), "[]".to_string()),
         }
     }
 

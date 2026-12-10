@@ -57,8 +57,8 @@ no queries. Transactions are single `START TRANSACTION`/`COMMIT`/
   grow scale/digits per step and degrade quadratically — measured in
   `docs/benchmarks.md`. Generated code binds decimal strings as-is
   (quantization to a field's `decimal(p,s)`, if any, is the database
-  column's doing); scale management in long in-memory chains is the
-  author's responsibility until a reviewed rounding surface exists.
+  column's doing); the `round(x, places)` intrinsic (D-193) now
+  quantizes explicitly in chains.
 - **`Query`** descriptor: each chain step clones the descriptor
   (shallow; condition/order lists are small). A stored `Query` value
   re-executes per evaluation — there is no result caching in v0.1

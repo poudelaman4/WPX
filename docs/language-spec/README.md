@@ -42,4 +42,5 @@ This directory holds the formal specification. Each file is one Phase 3 mileston
 | E-WPX267 | 3.6 Compatibility Rules (declared requirement below technical minimum = error; above tested ceiling / below moved window = warning) |
 | E-WPX268 | 3.5 Compilation Rules (`post_meta` model queried or locked) |
 | E-WPX269–270 | Phase 6 Addendum (D-174): taxonomy / index validation |
+| E-WPX271–272 | Phase 8 Addendum §11 (D-191/D-192): IDOR / unknown-element warnings |
 | E-WPX271+ | free |

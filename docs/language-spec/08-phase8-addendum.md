@@ -31,6 +31,9 @@ TS types, bundling) stays with its owning milestone.
 | **D-188** | Asset pipeline (8.5) | Verbatim copy of source `assets/` into the artifact; per-context enqueue hooks |
 | **D-189** | WPX→TS type mapping (8.6) | Fixed mapping table shared by all TS emitters |
 | **D-190** | Typed REST client (8.6) | `assets/api/client.ts` + `types.d.ts`; return types inferred from endpoint bodies |
+| **D-191** | IDOR warning (10.x) | E-WPX271: `public` endpoint returning a by-path-param find with no comparison in body |
+| **D-192** | Unknown element warning (10.x) | E-WPX272: underscore element names that are not declared components |
+| **D-193** | Decimal rounding (10.x) | `round(decimal, places)` intrinsic quantizing at carried scale |
 
 ---
 
@@ -405,3 +408,26 @@ one async function per endpoint:
 The `.ts` client is source for the author's frontend build (headless
 or block-adjacent tooling) — WordPress itself never loads it. JS block
 scripts (8.1–8.3) are unchanged.
+
+
+---
+
+## 11. Post-1.0 verification fixes (10.x)
+
+Decided after the 10.1–10.5 verification round (see
+`docs/validation.md`, `docs/security-audit.md`, `docs/feedback.md`).
+
+- **D-191 (E-WPX271, warning).** A `permission: public` endpoint whose
+  body returns a `find`/`find_or_fail`/`lock` result keyed by a path
+  parameter, with no equality comparison anywhere in the body, warns:
+  object-level authorization is the author's explicit job (3.4 §4.4).
+  Capability-gated endpoints are *not* warned (editor-trusted surface
+  is a policy choice the spec already documents).
+- **D-192 (E-WPX272, warning).** A template element whose name contains
+  an underscore and is not a declared component (and not a D-183
+  inspector special) warns: bare call-shaped items are elements by
+  design (D-74), so this almost always means a mistyped function call.
+- **D-193.** `round(decimal_value, places: int)` intrinsic quantizing
+  to `places` fractional digits (half-up, carried scale), addressing
+  the Decimal scale-growth hazard measured in 7.8. Available in all
+  contexts where conversions are; JS emission via a generated helper.

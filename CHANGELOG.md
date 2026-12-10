@@ -58,6 +58,15 @@ JavaScript WordPress plugins — no runtime, no framework in the output.
 - `wpx check` fast path skipped header-matrix/manifest diagnostics
   (E-WPX267 floor enforcement restored).
 
+### Verification fixes (post-1.0)
+
+- `round(decimal, places)` intrinsic; variable-null predicate
+  comparisons bind branch-correct params; vendor PSR-4 prefix
+  rewriting (incl. regenerated `autoload_static.php` length buckets);
+  JS source maps; LSP instance-member completion.
+- New warnings: E-WPX271 (public-endpoint IDOR heuristic), E-WPX272
+  (unknown underscore template elements).
+
 ### Known limitations
 
 - Executed compatibility cells: PHP 8.5 × WP 7.2 and WP 6.5 (plus
