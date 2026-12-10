@@ -15,6 +15,8 @@ This directory holds the formal specification. Each file is one Phase 3 mileston
 | [`04-security-semantics.md`](04-security-semantics.md) | 3.4 Security Semantics | ✅ **Approved v0.1** (fixes D-158–D-160 applied)** | Check/phase matrix, capability resolution (E-WPX210/strict), CSRF matrix (E-WPX215/266; non-dying), sanitizer whitelist (E-WPX263), mass assignment (E-WPX212), escaping contexts + `raw()` (E-WPX264/265), block permission, IDOR boundary; D-104…D-116 |
 | [`05-compilation-rules.md`](05-compilation-rules.md) | 3.5 Compilation Rules | ✅ **Approved v0.1** (fixes D-161–D-168 applied)** | Artifact layout/bootstrap/gates, four helpers (`Result`/`Decimal`/`Util`/`Query`), `?`/transaction expansion, arithmetic/conversions, endpoint generation + status mapping, `Query` descriptor/SQL, persistence/post_meta, templates/blocks, registrations; D-117…D-130 |
 | [`06-compatibility.md`](06-compatibility.md) | 3.6 Compatibility Rules | ✅ **Approved v0.1** (fixes D-169/D-170 applied)** | Supported matrix PHP 8.3–8.5 × WP ≥ 6.5 pair rule (resolves D-04; facts checked Dec 2026), window maintenance, E-WPX267 error/warning split, spec/compiler versioning, backward-compatibility + deprecation, multisite refusal, Phase-10 test obligation; D-131…D-137 |
+| [`07-phase6-addendum.md`](07-phase6-addendum.md) | Phase 6 Addendum | ✅ **Approved** (Dec 2026) | Adds the Phase 6 surface the approved docs deferred but never defined: hook/filter `priority:` (D-171), `taxonomy "slug" { … }` (D-172), model field `index`/`unique` (D-173), and E-WPX269/E-WPX270 (D-174). Additive only. |
+| [`08-phase8-addendum.md`](08-phase8-addendum.md) | Phase 8 Addendum | ✅ **Approved** (Dec 2026) | Defines the 8.1 frontend slice: block `edit(attributes)` production (D-176), plain-ESM `createElement` JS emission to `assets/blocks/<name>.js` (D-177/D-178), and PHP `editor_script` registration (D-179). No new error codes. |
 
 **Rules for this directory**
 
@@ -39,4 +41,5 @@ This directory holds the formal specification. Each file is one Phase 3 mileston
 | E-WPX263–266 | 3.4 Security Semantics (unknown sanitizer; `raw()` warning; unsupported output context; invalid security declaration) |
 | E-WPX267 | 3.6 Compatibility Rules (declared requirement below technical minimum = error; above tested ceiling / below moved window = warning) |
 | E-WPX268 | 3.5 Compilation Rules (`post_meta` model queried or locked) |
-| E-WPX269+ | free |
+| E-WPX269–270 | Phase 6 Addendum (D-174): taxonomy / index validation |
+| E-WPX271+ | free |

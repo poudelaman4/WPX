@@ -61,11 +61,13 @@ impl SymbolInfo {
                 SymbolInfo { kind: SymKind::Model, public: m.public, span: m.span, model_fields: fields }
             }
             TopDecl::PostType(p) => SymbolInfo { kind: SymKind::Class, public: p.public, span: p.span, model_fields: vec![] },
+            TopDecl::Taxonomy(t) => SymbolInfo { kind: SymKind::Class, public: t.public, span: t.span, model_fields: vec![] },
             TopDecl::Endpoint(e) => SymbolInfo { kind: SymKind::Class, public: e.public, span: e.span, model_fields: vec![] },
             TopDecl::Hook(h) => SymbolInfo { kind: SymKind::Class, public: h.public, span: h.span, model_fields: vec![] },
             TopDecl::Filter(f) => SymbolInfo { kind: SymKind::Fn { returns_result: type_is_result(Some(&f.return_type)) }, public: f.public, span: f.span, model_fields: vec![] },
             TopDecl::AdminPage(a) => SymbolInfo { kind: SymKind::Class, public: a.public, span: a.span, model_fields: vec![] },
             TopDecl::Block(b) => SymbolInfo { kind: SymKind::Class, public: b.public, span: b.span, model_fields: vec![] },
+            TopDecl::Component(c) => SymbolInfo { kind: SymKind::Fn { returns_result: false }, public: c.public, span: c.span, model_fields: vec![] },
         }
     }
 }
@@ -89,6 +91,7 @@ enum FnCtx {
     Hook,
     Filter,
     Render,
+    Edit,
     None,
 }
 
@@ -100,6 +103,7 @@ struct Binding {
 struct Checker<'a> {
     table: &'a PackageTable,
     import_labels: &'a HashMap<String, bool>,
+    strict_capabilities: bool,
     post_type_slugs: &'a HashSet<String>,
     diags: Vec<Diagnostic>,
     scopes: Vec<HashMap<String, Binding>>,
@@ -117,11 +121,13 @@ pub fn check_file(
     import_labels: &HashMap<String, bool>,
     is_app_entry: bool,
     post_type_slugs: &HashSet<String>,
+    strict_capabilities: bool,
 ) -> Vec<Diagnostic> {
     let mut c = Checker {
         table,
         import_labels,
         post_type_slugs,
+        strict_capabilities,
         diags: Vec::new(),
         scopes: vec![HashMap::new()],
         ctx: FnCtx::None,
@@ -237,6 +243,10 @@ impl<'a> Checker<'a> {
                 let requires_return = f.return_type.as_ref().map(|t| !type_is_void(t)).unwrap_or(false);
                 self.walk_params_body(&f.params, &f.body, FnCtx::Function { returns_result }, false, requires_return, f.return_type.is_some(), f.span);
             }
+            TopDecl::Component(c) => {
+                // Components return templates: Render restrictions, return required.
+                self.walk_params_body(&c.params, &c.body, FnCtx::Render, false, true, true, c.span);
+            }
             TopDecl::Class(c) => {
                 self.push_scope();
                 let saved = self.self_bound;
@@ -272,6 +282,7 @@ impl<'a> Checker<'a> {
                 self.pop_scope();
             }
             TopDecl::PostType(_) => {}
+            TopDecl::Taxonomy(t) => self.check_taxonomy(t),
             TopDecl::Endpoint(e) => self.walk_endpoint(e),
             TopDecl::Hook(h) => {
                 self.walk_params_body(&h.params, &h.body, FnCtx::Hook, false, false, false, h.span);
@@ -284,10 +295,30 @@ impl<'a> Checker<'a> {
             TopDecl::AdminPage(a) => {
                 let mut adm_perm: Option<&Permission> = None;
                 let mut adm_perm_span = a.span;
+                let mut seen_title = false;
+                let mut seen_perm = false;
+                let mut seen_menu = false;
+                let mut seen_content = false;
                 for item in &a.items {
-                    if let AdminItem::Permission { permission, span } = item {
-                        adm_perm = Some(permission);
-                        adm_perm_span = *span;
+                    match item {
+                        AdminItem::Title { span, .. } => {
+                            if seen_title { self.err("E-WPX266", "duplicate admin title entry", *span, None); }
+                            seen_title = true;
+                        }
+                        AdminItem::Menu { span, .. } => {
+                            if seen_menu { self.err("E-WPX266", "duplicate admin menu entry", *span, None); }
+                            seen_menu = true;
+                        }
+                        AdminItem::Content { span, .. } => {
+                            if seen_content { self.err("E-WPX266", "duplicate admin content entry", *span, None); }
+                            seen_content = true;
+                        }
+                        AdminItem::Permission { permission, span } => {
+                            if seen_perm { self.err("E-WPX266", "duplicate admin permission entry", *span, None); }
+                            seen_perm = true;
+                            adm_perm = Some(permission);
+                            adm_perm_span = *span;
+                        }
                     }
                 }
                 match adm_perm {
@@ -324,14 +355,23 @@ impl<'a> Checker<'a> {
                     }
                 }
                 for item in &b.items {
-                    if let BlockItem::Render { attributes_param, body, span } = item {
+                    let render_like = match item {
+                        BlockItem::Render { attributes_param, body, span } => Some((attributes_param, body, span, false, &None)),
+                        BlockItem::Edit { attributes_param, set_attributes_param, body, span } => Some((attributes_param, body, span, true, set_attributes_param)),
+                        _ => None,
+                    };
+                    if let Some((attributes_param, body, span, is_edit, set_attributes_param)) = render_like {
                         self.push_scope();
                         self.declare(&attributes_param.name.clone(), true, attributes_param.span);
+                        if let Some(sp) = set_attributes_param {
+                            self.declare(&sp.name.clone(), true, sp.span);
+                        }
                         let saved_ctx = self.ctx;
-                        self.ctx = FnCtx::Render;
+                        self.ctx = if is_edit { FnCtx::Edit } else { FnCtx::Render };
                         for s in &body.statements { self.walk_stmt(s); }
                         if !block_guarantees_return(&body.statements) {
-                            self.err("E-WPX225", "render path can fall through", *span, None);
+                            let what = if is_edit { "edit" } else { "render" };
+                            self.err("E-WPX225", &format!("{what} path can fall through"), *span, None);
                         }
                         self.ctx = saved_ctx;
                         self.pop_scope();
@@ -368,6 +408,53 @@ impl<'a> Checker<'a> {
         self.in_transaction = saved_txn;
         self.cur_return_present = saved_rp;
         self.pop_scope();
+    }
+
+    fn check_taxonomy(&mut self, t: &TaxonomyDecl) {
+        let slug_ok = !t.slug.is_empty()
+            && t.slug.len() <= 32
+            && t.slug.chars().next().is_some_and(|c| c.is_ascii_alphanumeric())
+            && t.slug.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_' || c == '-');
+        if !slug_ok {
+            self.err("E-WPX269", "taxonomy slug must be a lowercase WordPress key (a-z, 0-9, _, -, max 32)", t.span, None);
+        }
+
+        let mut seen: HashMap<&str, Span> = HashMap::new();
+        let mut for_seen = false;
+        for e in &t.entries {
+            let (kind, span) = match e {
+                TaxonomyEntry::For { span, .. } => ("for", *span),
+                TaxonomyEntry::Label { span, .. } => ("label", *span),
+                TaxonomyEntry::Public { span, .. } => ("public", *span),
+                TaxonomyEntry::Hierarchical { span, .. } => ("hierarchical", *span),
+                TaxonomyEntry::ShowUi { span, .. } => ("show_ui", *span),
+                TaxonomyEntry::ShowInRest { span, .. } => ("show_in_rest", *span),
+                TaxonomyEntry::RestBase { span, .. } => ("rest_base", *span),
+            };
+            if seen.insert(kind, span).is_some() {
+                self.err("E-WPX269", &format!("duplicate taxonomy entry `{kind}`"), span, None);
+            }
+            if let TaxonomyEntry::For { post_types, span } = e {
+                for_seen = true;
+                if post_types.is_empty() {
+                    self.err("E-WPX269", "taxonomy `for` must list at least one post type", *span, None);
+                }
+                let mut targets: HashSet<&str> = HashSet::new();
+                for pt in post_types {
+                    let ok = !pt.is_empty()
+                        && pt.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_' || c == '-');
+                    if !ok {
+                        self.err("E-WPX269", &format!("invalid post type `{pt}` in taxonomy `for`"), *span, None);
+                    }
+                    if !targets.insert(pt.as_str()) {
+                        self.err("E-WPX269", &format!("duplicate post type `{pt}` in taxonomy `for`"), *span, None);
+                    }
+                }
+            }
+        }
+        if !for_seen {
+            self.err("E-WPX269", "taxonomy must declare `for: [\"post-type\"]`", t.span, None);
+        }
     }
 
     fn check_model(&mut self, m: &ModelDecl) {
@@ -411,6 +498,18 @@ impl<'a> Checker<'a> {
             }
             if let Some(v) = &f.options.validate {
                 self.check_constraint(v);
+            }
+            let stringy = matches!(&f.ty.base, TypeBase::Named { name, .. } if name == "string" || name == "email");
+            if f.options.index || f.options.unique {
+                if kind == StorageKind::PostMeta {
+                    self.err("E-WPX270", "index and unique are not allowed on post_meta models", f.span, None);
+                }
+                if f.options.primary {
+                    self.err("E-WPX270", "primary fields are already indexed; drop `index`/`unique`", f.span, None);
+                }
+                if f.options.unique && stringy {
+                    self.err("E-WPX270", "unique is not allowed on string or email fields", f.span, Some("use a fixed-size field or validate uniqueness in code"));
+                }
             }
         }
         match kind {
@@ -482,7 +581,12 @@ impl<'a> Checker<'a> {
 
     fn check_capability(&mut self, cap: &str, span: Span) {
         if !KNOWN_CAPABILITIES.contains(&cap) {
-            self.warn("E-WPX210", &format!("unknown capability \"{}\"; plugins may grant it at runtime", cap), span, None);
+            let msg = format!("unknown capability \"{}\"; plugins may grant it at runtime", cap);
+            if self.strict_capabilities {
+                self.err("E-WPX210", &msg, span, Some("declare it via a plugin capability, or disable strict_capabilities"));
+            } else {
+                self.warn("E-WPX210", &msg, span, None);
+            }
         }
     }
 
@@ -1043,7 +1147,7 @@ impl<'a> Checker<'a> {
                     if name.name == "raw" {
                         self.warn("E-WPX264", "raw() emits unescaped output", *span, None);
                     }
-                    if matches!(name.name.as_str(), "script" | "style") {
+                    if matches!(name.name.as_str(), "script" | "style") && self.ctx != FnCtx::Edit {
                         let has_output = body.as_ref().map(|b| !b.is_empty()).unwrap_or(false);
                         if has_output {
                             self.err("E-WPX265", "expression output in script/style has no context", *span, None);
@@ -1052,7 +1156,7 @@ impl<'a> Checker<'a> {
                     match args {
                         ElementArgs::Attrs(attrs) => {
                             for a in attrs {
-                                if a.name.len() > 2 && a.name.to_ascii_lowercase().starts_with("on") {
+                                if a.name.len() > 2 && a.name.to_ascii_lowercase().starts_with("on") && self.ctx != FnCtx::Edit {
                                     self.err("E-WPX265", "expression in event-handler attribute has no context", a.span, None);
                                 }
                                 self.walk_expr(&a.value);

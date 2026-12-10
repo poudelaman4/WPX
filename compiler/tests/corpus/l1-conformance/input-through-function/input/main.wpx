@@ -1,0 +1,26 @@
+plugin Demo {
+    header {
+        name: "Demo"
+        slug: "demo"
+        version: "0.1.0"
+        requires: php ">=8.3", wordpress ">=6.5"
+        api: version "v1"
+    }
+
+    model Student {
+        storage: table
+        table: "students"
+        id: int { primary }
+        name: string
+    }
+
+    fn store(name: string): Result<Student> {
+        return Student.create({ name: name })
+    }
+
+    endpoint POST "/x" {
+        permission: public
+        csrf: core
+        return store(string(input("name")))
+    }
+}

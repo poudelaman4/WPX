@@ -1,0 +1,11 @@
+.sm-card {
+    border: 1px solid #ccd0d4;
+    padding: 12px;
+}
+
+.sm-badge {
+    background: #2271b1;
+    border-radius: 3px;
+    color: #fff;
+    padding: 2px 6px;
+}

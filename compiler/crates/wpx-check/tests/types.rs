@@ -30,9 +30,11 @@ model Student {
 fn run(main: String) -> Result<ResolvedProject, Vec<Diagnostic>> {
     let pkgs = vec![PackageInput {
         id: "app".to_string(),
+        slug: "app".to_string(),
         kind: PackageKind::App,
         entry: "main.wpx".to_string(),
         files: vec![SourceFile { path: "main.wpx".to_string(), source: main }],
+        strict_capabilities: false,
     }];
     check_project("app", &pkgs)
 }

@@ -132,9 +132,11 @@ fn fuzz_mutated_programs_never_panic() {
         if parsed.is_ok() {
             let pkgs = vec![PackageInput {
                 id: "app".to_string(),
+                slug: "app".to_string(),
                 kind: PackageKind::App,
                 entry: "main.wpx".to_string(),
                 files: vec![SourceFile { path: "main.wpx".to_string(), source: src.clone() }],
+                strict_capabilities: false,
             }];
             let _ = compile("app", &pkgs);
         }
@@ -169,9 +171,11 @@ fn fuzz_token_soup_never_panics() {
 fn compile_src(src: &str) {
     let pkgs = vec![PackageInput {
         id: "app".to_string(),
+        slug: "app".to_string(),
         kind: PackageKind::App,
         entry: "main.wpx".to_string(),
         files: vec![SourceFile { path: "main.wpx".to_string(), source: src.to_string() }],
+        strict_capabilities: false,
     }];
     let _ = compile("app", &pkgs);
 }

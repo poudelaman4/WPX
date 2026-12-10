@@ -1,0 +1,7 @@
+import { Student } from "../models/student.wpx"
+
+component student_badge(student: Student, level: string) {
+    return template {
+        span(class: "sm-badge") { student.name }
+    }
+}

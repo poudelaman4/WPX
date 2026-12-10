@@ -1,0 +1,18 @@
+plugin Demo {
+    header {
+        name: "Demo"
+        slug: "demo"
+        version: "0.1.0"
+        requires: php ">=8.3", wordpress ">=6.5"
+        api: version "v1"
+    }
+
+    model Student {
+        storage: table
+        table: "students"
+        id: int { primary }
+        email: string { index }
+        score: int { index }
+        serial: int { unique }
+    }
+}

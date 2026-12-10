@@ -1,0 +1,21 @@
+plugin Demo {
+    header {
+        name: "Demo"
+        slug: "demo"
+        version: "0.1.0"
+        requires: php ">=8.3", wordpress ">=6.5"
+        api: version "v1"
+    }
+
+    model Item {
+        storage: table
+        table: "items"
+        id: int { primary }
+        name: string
+    }
+
+    fn find_items(fragment: string): int {
+        let xs = Item.all().where(fragment).limit(1)
+        return 1
+    }
+}

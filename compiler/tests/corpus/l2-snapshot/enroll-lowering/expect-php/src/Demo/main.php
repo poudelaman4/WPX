@@ -92,7 +92,8 @@ final class Student
         $sql .= ' ORDER BY ' . \implode(', ', $orderParts);
         if ($q->limit !== null) { $sql .= ' LIMIT %d'; $params[] = $q->limit; if ($q->offset > 0) { $sql .= ' OFFSET %d'; $params[] = $q->offset; } }
         $rows = $wpdb->get_results($wpdb->prepare($sql, ...$params), ARRAY_A) ?: [];
-        if ($q->select !== null) { return $rows; }
+        $__wpx_casts = ['id' => static fn($v) => (int)($v), 'balance' => static fn($v) => (string)($v)];
+        if ($q->select !== null) { foreach ($rows as &$__wpx_r) { foreach ($__wpx_r as $__wpx_k => $__wpx_v) { if (isset($__wpx_casts[$__wpx_k])) { $__wpx_r[$__wpx_k] = $__wpx_casts[$__wpx_k]($__wpx_v); } } } unset($__wpx_r); return $rows; }
         return \array_map(static fn($r) => static::fromRow($r), $rows);
     }
     public static function count(\Demo\WPX\Query $q): int
@@ -193,7 +194,8 @@ final class Course
         $sql .= ' ORDER BY ' . \implode(', ', $orderParts);
         if ($q->limit !== null) { $sql .= ' LIMIT %d'; $params[] = $q->limit; if ($q->offset > 0) { $sql .= ' OFFSET %d'; $params[] = $q->offset; } }
         $rows = $wpdb->get_results($wpdb->prepare($sql, ...$params), ARRAY_A) ?: [];
-        if ($q->select !== null) { return $rows; }
+        $__wpx_casts = ['id' => static fn($v) => (int)($v), 'fee' => static fn($v) => (string)($v)];
+        if ($q->select !== null) { foreach ($rows as &$__wpx_r) { foreach ($__wpx_r as $__wpx_k => $__wpx_v) { if (isset($__wpx_casts[$__wpx_k])) { $__wpx_r[$__wpx_k] = $__wpx_casts[$__wpx_k]($__wpx_v); } } } unset($__wpx_r); return $rows; }
         return \array_map(static fn($r) => static::fromRow($r), $rows);
     }
     public static function count(\Demo\WPX\Query $q): int
@@ -299,7 +301,8 @@ final class Enrollment
         $sql .= ' ORDER BY ' . \implode(', ', $orderParts);
         if ($q->limit !== null) { $sql .= ' LIMIT %d'; $params[] = $q->limit; if ($q->offset > 0) { $sql .= ' OFFSET %d'; $params[] = $q->offset; } }
         $rows = $wpdb->get_results($wpdb->prepare($sql, ...$params), ARRAY_A) ?: [];
-        if ($q->select !== null) { return $rows; }
+        $__wpx_casts = ['id' => static fn($v) => (int)($v), 'student' => static fn($v) => (int)($v), 'course' => static fn($v) => (int)($v)];
+        if ($q->select !== null) { foreach ($rows as &$__wpx_r) { foreach ($__wpx_r as $__wpx_k => $__wpx_v) { if (isset($__wpx_casts[$__wpx_k])) { $__wpx_r[$__wpx_k] = $__wpx_casts[$__wpx_k]($__wpx_v); } } } unset($__wpx_r); return $rows; }
         return \array_map(static fn($r) => static::fromRow($r), $rows);
     }
     public static function count(\Demo\WPX\Query $q): int

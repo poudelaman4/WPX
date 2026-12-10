@@ -15,9 +15,11 @@ const HEADER: &str = r#"header {
 fn pkgs(files: Vec<(&str, String)>) -> Vec<PackageInput> {
     vec![PackageInput {
         id: "app".to_string(),
+        slug: "app".to_string(),
         kind: PackageKind::App,
         entry: "main.wpx".to_string(),
         files: files.into_iter().map(|(p, s)| SourceFile { path: p.to_string(), source: s }).collect(),
+        strict_capabilities: false,
     }]
 }
 

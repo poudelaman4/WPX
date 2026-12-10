@@ -1,0 +1,53 @@
+plugin BenchApp {
+    header {
+        name: "Bench App"
+        slug: "bench-app"
+        version: "0.1.0"
+        requires: php ">=8.3", wordpress ">=6.5"
+        api: version "v1"
+    }
+
+    model Item {
+        storage: table
+        table: "items"
+        id: int { primary }
+        name: string
+        qty: int
+        price: decimal(10, 2)
+        active: bool { default: true }
+    }
+
+    endpoint GET "/items" {
+        permission: capability("edit_posts")
+        params: { min_qty: int = 0 }
+        return Item.all()
+            .where(Item.qty > min_qty)
+            .where(Item.active == true)
+            .order(Item.qty, Order.desc)
+            .limit(10)
+    }
+
+    endpoint POST "/items" {
+        permission: capability("edit_posts")
+        csrf: core
+        params: { qty: int = 0 }
+        sanitize {
+            name: trim.strip_tags
+        }
+        validate {
+            name: required string(2, 100)
+        }
+        return Item.create({ name: validated().name, qty: qty, price: decimal("9.99") })
+    }
+
+    fn price_chain(start: decimal): string {
+        let total = start
+        let i = 0
+        while i < 20 {
+            total = total + decimal("1.25")
+            total = total * decimal("2")
+            i = i + 1
+        }
+        return string(total)
+    }
+}

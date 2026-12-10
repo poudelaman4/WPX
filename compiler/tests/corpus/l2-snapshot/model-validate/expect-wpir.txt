@@ -1,0 +1,16 @@
+wpir-dump/v1
+(module package=app file=main.wpx file_id=1
+  (model name=Account pub=false storage=Table table=accounts post_type= span=f1:180-386
+    (modelfield name=id ty=int primary=true default=- auto=None validate=no)
+    (modelfield name=email ty=email primary=false default=- auto=None validate=yes)
+    (modelfield name=name ty=string primary=false default=- auto=None validate=yes)
+  )
+  (fn name=register_account pub=false ret=Result<email> span=f1:392-627 params=[addr:email,display:string,]
+    (let name=account ty=Account span=f1:467-528 (early-exit ty=Account span=f1:481-528 (persistence ty=Result<Account> span=f1:481-527 op=create model=Account record=(record ty=unknown span=f1:496-526 email=(ident ty=email span=f1:505-509 name=addr) name=(ident ty=string span=f1:517-524 name=display)) fill=[])))
+    (assign span=f1:537-559 place=(field (ident ty=unknown span=f1:537-544 name=account) .name) value=(ident ty=string span=f1:552-559 name=display))
+    (expr-stmt (early-exit ty=void span=f1:568-583 (persistence ty=Result<void> span=f1:568-582 op=save fields=[email,name] receiver=(ident ty=Account span=f1:568-575 name=account))))
+    (return span=f1:592-621 (success ty=Result<email> span=f1:599-621 (field-get ty=email span=f1:607-620 field=email receiver=(ident ty=Account span=f1:607-614 name=account))))
+  )
+)
+(registrations
+)

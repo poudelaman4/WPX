@@ -1,0 +1,16 @@
+wpir-dump/v1
+(module package=app file=main.wpx file_id=1
+  (postType name=note pub=false label=Notes public=Some(true) show_ui=None show_in_rest=None rest_base= span=f1:212-279 supports=[])
+  (model name=Item pub=false storage=Table table=items post_type= span=f1:285-398
+    (modelfield name=id ty=int primary=true default=- auto=None validate=no)
+    (modelfield name=name ty=string primary=false default=- auto=None validate=no)
+  )
+  (model name=Note pub=false storage=PostMeta table= post_type=note span=f1:404-496
+    (modelfield name=body ty=string primary=false default=- auto=None validate=no)
+  )
+)
+(registrations
+  (group action=init priority=9
+    (postType package=app file=main.wpx decl=0 span=f1:212-279)
+  )
+)

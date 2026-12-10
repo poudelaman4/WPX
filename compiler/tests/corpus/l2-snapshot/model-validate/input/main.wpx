@@ -1,0 +1,24 @@
+plugin Demo {
+    header {
+        name: "Demo"
+        slug: "demo"
+        version: "0.1.0"
+        requires: php ">=8.3", wordpress ">=6.5"
+        api: version "v1"
+    }
+
+    model Account {
+        storage: table
+        table: "accounts"
+        id: int { primary }
+        email: email { validate: required.email }
+        name: string { validate: required string(2, 50) }
+    }
+
+    fn register_account(addr: email, display: string): Result<email> {
+        let account = Account.create({ email: addr, name: display })?
+        account.name = display
+        account.save()?
+        return success(account.email)
+    }
+}

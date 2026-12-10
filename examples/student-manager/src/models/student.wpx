@@ -1,0 +1,11 @@
+model Student {
+    storage: table
+    table: "sm_students"
+    id: int { primary }
+    name: string
+    email: email { index }
+    status: string { default: "active", index }
+    balance: decimal(10, 2) { default: "0" }
+    created_at: datetime { auto: now, index }
+    legacy_ref: int? { unique }
+}

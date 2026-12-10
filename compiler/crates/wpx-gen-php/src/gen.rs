@@ -15,6 +15,19 @@ pub struct GenFile {
 pub struct GeneratedArtifact {
     pub files: Vec<GenFile>,
     pub slug: String,
+    /// Generated-line -> WPX span mapping (9.5), by generated file path.
+    pub line_maps: std::collections::HashMap<String, Vec<LineMapEntry>>,
+}
+
+/// One generated line mapped to a WPX declaration span (decl granularity).
+#[derive(Clone, Debug)]
+pub struct LineMapEntry {
+    /// 1-based line number in the generated file.
+    pub gen_line: u32,
+    pub file_id: u32,
+    pub start: u32,
+    pub end: u32,
+    pub decl: String,
 }
 
 struct ModelGenInfo {
@@ -34,6 +47,34 @@ struct MFieldG {
     nullable: bool,
 }
 
+/// Build-time options that do not live in WPX source, currently the manifest's
+/// `[requires.plugins]` runtime gates (05 §3.6).
+#[derive(Clone, Debug, Default)]
+pub struct GenOptions {
+    /// plugin slug (or `dir/file.php`) → version constraint, sorted by key.
+    pub requires_plugins: Vec<(String, String)>,
+    /// `[assets]` enqueue declarations (8.5/D-187), in manifest order.
+    pub assets: Vec<GenAsset>,
+    /// Declare composer dependencies: require vendor/autoload.php when present.
+    pub vendor_autoload: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GenAssetContext {
+    Frontend,
+    Admin,
+    Editor,
+}
+
+#[derive(Clone, Debug)]
+pub struct GenAsset {
+    pub is_script: bool,
+    pub handle: String,
+    pub file: String,
+    pub context: GenAssetContext,
+    pub deps: Vec<String>,
+}
+
 pub struct Gen {
     root_ns: String,
     slug: String,
@@ -42,6 +83,10 @@ pub struct Gen {
     version: String,
     php_req: String,
     wp_req: String,
+    requires_plugins: Vec<(String, String)>,
+    assets: Vec<GenAsset>,
+    vendor_autoload: bool,
+    drop_on_uninstall: bool,
     pkg_ns: HashMap<String, String>,
     symbol_pkg: HashMap<String, String>,
     classes: HashSet<String>,
@@ -54,26 +99,72 @@ pub struct Gen {
 }
 
 pub fn generate(project: &ResolvedProject, program: &WpirProgram) -> GeneratedArtifact {
+    generate_with_options(project, program, &GenOptions::default())
+}
+
+pub fn generate_with_options(
+    project: &ResolvedProject,
+    program: &WpirProgram,
+    options: &GenOptions,
+) -> GeneratedArtifact {
     let mut gen = Gen::new(project, program);
+    gen.requires_plugins = options.requires_plugins.clone();
+    gen.assets = options.assets.clone();
+    gen.vendor_autoload = options.vendor_autoload;
     let mut files: Vec<GenFile> = Vec::new();
     for (path, contents) in helpers::helper_files(&gen.root_ns) {
         files.push(GenFile { path, contents });
     }
+    let mut line_maps: std::collections::HashMap<String, Vec<LineMapEntry>> = std::collections::HashMap::new();
     for m in &program.modules {
-        let contents = gen.gen_module(m);
+        let (contents, entries) = gen.gen_module(m);
         let path = format!("src/{}/{}.php", gen.pkg_ns.get(&m.package_id).cloned().unwrap_or_else(|| gen.root_ns.clone()), sanitize_path(&m.path));
+        if !entries.is_empty() {
+            line_maps.insert(path.clone(), entries);
+        }
         files.push(GenFile { path, contents });
+    }
+    for m in &program.modules {
+        for d in &m.decls {
+            if let WDecl::Block(b) = d {
+                files.push(GenFile {
+                    path: format!("assets/blocks/{}/block.json", block_asset_stem(&b.name)),
+                    contents: gen.gen_block_json(b),
+                });
+            }
+        }
     }
     files.push(GenFile { path: format!("{}.php", gen.slug), contents: gen.gen_bootstrap(program) });
     files.push(GenFile { path: "wpx/autoload.php".to_string(), contents: gen.gen_autoload(program) });
     files.sort_by(|a, b| a.path.cmp(&b.path));
     let slug = gen.slug.clone();
     let _ = &mut gen;
-    GeneratedArtifact { files, slug }
+    GeneratedArtifact { files, slug, line_maps }
 }
 
 fn sanitize_path(p: &str) -> String {
     p.strip_suffix(".wpx").unwrap_or(p).to_string()
+}
+
+/// Lowercase `[a-z0-9]` segments joined by single hyphens (2.4 §3.1).
+pub fn slug_is_valid(slug: &str) -> bool {
+    if slug.is_empty() {
+        return false;
+    }
+    let mut seg_nonempty = false;
+    for c in slug.chars() {
+        match c {
+            '-' => {
+                if !seg_nonempty {
+                    return false;
+                }
+                seg_nonempty = false;
+            }
+            'a'..='z' | '0'..='9' => seg_nonempty = true,
+            _ => return false,
+        }
+    }
+    seg_nonempty
 }
 
 pub fn slug_normalize(slug: &str) -> String {
@@ -124,6 +215,7 @@ impl Gen {
         let mut version = "0.1.0".to_string();
         let mut php_req = "8.3".to_string();
         let mut wp_req = "6.5".to_string();
+        let mut drop_on_uninstall = false;
         let mut app_pkg: Option<String> = None;
         for f in &project.files {
             if let CompilationUnit::App(a) = &f.unit {
@@ -134,6 +226,7 @@ impl Gen {
                         HeaderEntry::Slug { value, .. } => slug = value.clone(),
                         HeaderEntry::Version { value, .. } => version = value.clone(),
                         HeaderEntry::ApiVersion { value, .. } => api = value.clone(),
+                        HeaderEntry::DropOnUninstall { value, .. } => drop_on_uninstall = *value,
                         HeaderEntry::Requires { requirements, .. } => {
                             for r in requirements {
                                 let v = extract_version(&r.constraint);
@@ -165,8 +258,12 @@ impl Gen {
             let ns = if Some(&m.package_id) == app_pkg.as_ref() {
                 root_ns.clone()
             } else {
-                let last = m.package_id.rsplit('/').next().unwrap_or(&m.package_id).to_string();
-                slug_normalize(&last)
+                let slug = project
+                    .package_slugs
+                    .get(&m.package_id)
+                    .cloned()
+                    .unwrap_or_else(|| m.package_id.rsplit('/').next().unwrap_or(&m.package_id).to_string());
+                slug_normalize(&slug)
             };
             pkg_ns.insert(m.package_id.clone(), ns.clone());
             for d in &m.decls {
@@ -174,6 +271,11 @@ impl Gen {
                     WDecl::Fn(f) => {
                         symbol_pkg.insert(f.name.clone(), m.package_id.clone());
                         fn_params.insert(f.name.clone(), f.params.iter().map(|p| p.ty.clone()).collect());
+                    }
+                    WDecl::Component(c) => {
+                        let mangled = wpx_wpir::wpir::component_fn_name(&c.name);
+                        symbol_pkg.insert(mangled.clone(), m.package_id.clone());
+                        fn_params.insert(mangled, c.params.iter().map(|p| p.ty.clone()).collect());
                     }
                     WDecl::Class(c) => {
                         symbol_pkg.insert(c.name.clone(), m.package_id.clone());
@@ -227,6 +329,10 @@ impl Gen {
             version,
             php_req,
             wp_req,
+            requires_plugins: Vec::new(),
+            assets: Vec::new(),
+            vendor_autoload: false,
+            drop_on_uninstall,
             pkg_ns,
             symbol_pkg,
             classes,
@@ -278,21 +384,35 @@ impl Gen {
         }
     }
 
-    fn gen_module(&self, m: &WpirModule) -> String {
+    fn gen_module(&self, m: &WpirModule) -> (String, Vec<LineMapEntry>) {
         let mut ctx = Ctx::new(self, m.package_id.clone());
         ctx.file_path = m.path.clone();
         let mut out = String::new();
         out.push_str("<?php\ndeclare(strict_types=1);\n\n");
         out.push_str(&format!("namespace {};\n\n", ctx.ns));
+        let mut entries: Vec<LineMapEntry> = Vec::new();
         for (idx, d) in m.decls.iter().enumerate() {
             out.push_str(&format!("// wpx: {} decl {}\n", m.path, idx));
+            let (label, span) = decl_label_and_span(d);
+            let mut cursor = out.matches('\n').count() as u32 + 1;
             for line in self.gen_decl(d, idx, &mut ctx) {
+                let physical = line.matches('\n').count() as u32 + 1;
+                for _ in 0..physical {
+                    entries.push(LineMapEntry {
+                        gen_line: cursor,
+                        file_id: span.file_id,
+                        start: span.start,
+                        end: span.end,
+                        decl: label.clone(),
+                    });
+                    cursor += 1;
+                }
                 out.push_str(&line);
                 out.push('\n');
             }
             out.push('\n');
         }
-        out
+        (out, entries)
     }
 
     fn gen_autoload(&self, program: &WpirProgram) -> String {
@@ -321,6 +441,110 @@ impl Gen {
         out
     }
 
+    /// PHP helpers for the manifest's runtime gates (05 §3.6). Emitted only
+    /// when the project declares required plugins.
+    fn gen_requirement_helpers(&self) -> String {
+        if self.requires_plugins.is_empty() {
+            return String::new();
+        }
+        let mut out = String::new();
+        out.push_str("function __wpx_find_plugin(string $slug, array $installed): ?string\n{\n");
+        out.push_str("    foreach (\\array_keys($installed) as $file) {\n");
+        out.push_str("        if ($file === $slug || \\dirname($file) === $slug) {\n");
+        out.push_str("            return $file;\n");
+        out.push_str("        }\n    }\n    return null;\n}\n\n");
+        out.push_str("function __wpx_version_satisfies(string $version, string $constraint): bool\n{\n");
+        out.push_str("    $constraint = \\trim($constraint);\n");
+        out.push_str("    if ($constraint === '' || $constraint === '*') {\n        return true;\n    }\n");
+        out.push_str("    foreach (\\explode(',', $constraint) as $part) {\n");
+        out.push_str("        $part = \\trim($part);\n");
+        out.push_str("        if ($part === '') {\n            continue;\n        }\n");
+        out.push_str("        if (\\preg_match('/^(>=|<=|>|<|==|=|\\^|~)?\\s*v?([0-9][0-9A-Za-z.+\\-]*)$/', $part, $m) !== 1) {\n");
+        out.push_str("            return false;\n        }\n");
+        out.push_str("        $op = $m[1] === '' ? '=' : $m[1];\n");
+        out.push_str("        $target = $m[2];\n");
+        out.push_str("        if ($op === '^' || $op === '~') {\n");
+        out.push_str("            $clean = \\preg_replace('/[^0-9.].*$/', '', $target);\n");
+        out.push_str("            $nums = \\array_map('intval', \\explode('.', $clean));\n");
+        out.push_str("            $major = $nums[0] ?? 0;\n");
+        out.push_str("            $minor = $nums[1] ?? null;\n");
+        out.push_str("            if (\\version_compare($version, $target, '<')) {\n                return false;\n            }\n");
+        out.push_str("            if ($op === '^') {\n");
+        out.push_str("                if ($major > 0) {\n");
+        out.push_str("                    $upper = ($major + 1) . '.0.0';\n");
+        out.push_str("                } elseif ($minor !== null) {\n");
+        out.push_str("                    $upper = '0.' . ($minor + 1) . '.0';\n");
+        out.push_str("                } else {\n                    $upper = '1.0.0';\n                }\n");
+        out.push_str("            } elseif ($minor !== null) {\n");
+        out.push_str("                $upper = $major . '.' . ($minor + 1) . '.0';\n");
+        out.push_str("            } else {\n                $upper = ($major + 1) . '.0.0';\n            }\n");
+        out.push_str("            if (\\version_compare($version, $upper, '>=')) {\n                return false;\n            }\n");
+        out.push_str("            continue;\n        }\n");
+        out.push_str("        if (!\\version_compare($version, $target, $op)) {\n            return false;\n        }\n");
+        out.push_str("    }\n    return true;\n}\n\n");
+        out
+    }
+
+    fn gen_block_json(&self, b: &WBlock) -> String {
+        fn esc(s: &str) -> String {
+            let mut out = String::with_capacity(s.len() + 2);
+            out.push('"');
+            for c in s.chars() {
+                match c {
+                    '"' => out.push_str("\\\""),
+                    '\\' => out.push_str("\\\\"),
+                    '\n' => out.push_str("\\n"),
+                    '\r' => out.push_str("\\r"),
+                    '\t' => out.push_str("\\t"),
+                    c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
+                    c => out.push(c),
+                }
+            }
+            out.push('"');
+            out
+        }
+        fn lit_json(v: &LitVal) -> String {
+            match v {
+                LitVal::Int(i) => i.to_string(),
+                LitVal::Str(s) => esc(s),
+                LitVal::Bool(b) => b.to_string(),
+                LitVal::Null => "null".to_string(),
+            }
+        }
+        let mut out = String::new();
+        out.push_str("{\n");
+        out.push_str("  \"apiVersion\": 3,\n");
+        out.push_str(&format!("  \"name\": {},\n", esc(&b.name)));
+        out.push_str(&format!("  \"title\": {},\n", esc(b.title.as_deref().unwrap_or(&b.name))));
+        if let Some(c) = &b.category {
+            out.push_str(&format!("  \"category\": {},\n", esc(c)));
+        }
+        out.push_str("  \"attributes\": {");
+        if b.attributes.is_empty() {
+            out.push_str("},\n");
+        } else {
+            out.push('\n');
+            for (i, a) in b.attributes.iter().enumerate() {
+                out.push_str(&format!("    {}: {{ \"type\": {}", esc(&a.name), esc(block_attr_type(&a.ty))));
+                if let Some(def) = &a.default {
+                    out.push_str(&format!(", \"default\": {}", lit_json(def)));
+                }
+                out.push_str(" }");
+                if i + 1 < b.attributes.len() {
+                    out.push(',');
+                }
+                out.push('\n');
+            }
+            out.push_str("  },\n");
+        }
+        if b.edit.is_some() {
+            out.push_str(&format!("  \"editorScript\": \"file:./{}.js\",\n", block_asset_stem(&b.name)));
+        }
+        out.push_str(&format!("  \"textdomain\": {}\n", esc(&self.slug)));
+        out.push_str("}\n");
+        out
+    }
+
     fn gen_bootstrap(&self, program: &WpirProgram) -> String {
         let mut out = String::new();
         out.push_str("<?php\n/*\n");
@@ -328,31 +552,79 @@ impl Gen {
         out.push_str(&format!("Version: {}\n", self.version));
         out.push_str(&format!("Requires PHP: {}\n", self.php_req));
         out.push_str(&format!("Requires at least: {}\n", self.wp_req));
+        let header_slugs: Vec<&str> = self
+            .requires_plugins
+            .iter()
+            .map(|(slug, _)| slug.as_str())
+            .filter(|slug| !slug.contains('/') && slug_is_valid(slug))
+            .collect();
+        if !header_slugs.is_empty() {
+            out.push_str(&format!("Requires Plugins: {}\n", header_slugs.join(", ")));
+        }
         out.push_str("*/\ndeclare(strict_types=1);\n\n");
         out.push_str("require_once __DIR__ . '/wpx/vendor/Result.php';\n");
         out.push_str("require_once __DIR__ . '/wpx/vendor/Decimal.php';\n");
         out.push_str("require_once __DIR__ . '/wpx/vendor/Util.php';\n");
         out.push_str("require_once __DIR__ . '/wpx/vendor/Query.php';\n");
+        if self.vendor_autoload {
+            out.push_str("if (\\file_exists(__DIR__ . '/vendor/autoload.php')) { require_once __DIR__ . '/vendor/autoload.php'; }\n");
+        }
         for m in &program.modules {
             let ns = self.ns_of_package(&m.package_id);
             out.push_str(&format!("require_once __DIR__ . '/src/{}/{}.php';\n", ns, sanitize_path(&m.path)));
         }
         out.push('\n');
-        out.push_str("function __wpx_requirements_met(): bool\n{\n    return true;\n}\n\n");
+        out.push_str(&self.gen_requirement_helpers());
+        out.push_str("function __wpx_requirement_missing(): string\n{\n");
+        if self.requires_plugins.is_empty() {
+            out.push_str("    return '';\n");
+        } else {
+            out.push_str("    if (!\\function_exists('get_plugins')) {\n");
+            out.push_str("        require_once ABSPATH . 'wp-admin/includes/plugin.php';\n");
+            out.push_str("    }\n");
+            out.push_str("    $active = \\array_merge(\n");
+            out.push_str("        (array) \\get_option('active_plugins', []),\n");
+            out.push_str("        \\array_keys((array) \\get_option('active_sitewide_plugins', []))\n");
+            out.push_str("    );\n");
+            out.push_str("    $installed = \\get_plugins();\n");
+            out.push_str("    $required = [\n");
+            for (slug, constraint) in &self.requires_plugins {
+                out.push_str(&format!("        '{}' => '{}',\n", escape_sq(slug), escape_sq(constraint)));
+            }
+            out.push_str("    ];\n");
+            out.push_str("    foreach ($required as $slug => $constraint) {\n");
+            out.push_str("        $file = __wpx_find_plugin($slug, $installed);\n");
+            out.push_str("        if ($file === null) {\n");
+            out.push_str("            return \\sprintf('Required plugin \"%s\" (%s) is not installed.', $slug, $constraint);\n");
+            out.push_str("        }\n");
+            out.push_str("        if (!\\in_array($file, $active, true)) {\n");
+            out.push_str("            return \\sprintf('Required plugin \"%s\" (%s) is inactive.', $slug, $constraint);\n");
+            out.push_str("        }\n");
+            out.push_str("        $version = (string) ($installed[$file]['Version'] ?? '');\n");
+            out.push_str("        if (!__wpx_version_satisfies($version, $constraint)) {\n");
+            out.push_str("            return \\sprintf('Required plugin \"%s\" version %s does not satisfy %s.', $slug, $version === '' ? 'unknown' : $version, $constraint);\n");
+            out.push_str("        }\n");
+            out.push_str("    }\n");
+            out.push_str("    return '';\n");
+        }
+        out.push_str("}\n\n");
         out.push_str("function __wpx_load_registrations(): void\n{\n");
-        out.push_str("    if (!__wpx_requirements_met()) {\n");
-        out.push_str("        \\add_action('admin_notices', static function (): void {\n");
-        out.push_str("            echo '<div class=\"notice notice-warning\"><p>A required WPX plugin is missing.</p></div>';\n");
+        out.push_str("    $missing = __wpx_requirement_missing();\n");
+        out.push_str("    if ($missing !== '') {\n");
+        out.push_str("        \\add_action('admin_notices', static function () use ($missing): void {\n");
+        out.push_str("            echo '<div class=\"notice notice-warning\"><p>' . \\esc_html($missing) . '</p></div>';\n");
         out.push_str("        });\n        return;\n    }\n");
         for m in &program.modules {
             let ns = self.ns_of_package(&m.package_id);
             for d in &m.decls {
                 match d {
                     WDecl::Hook(h) => {
-                        out.push_str(&format!("    \\add_action('{}', '\\\\{}\\{}', 10, {});\n", h.name, ns, php_ident(&format!("__wpx_hook_{}", h.name)), h.params.len()));
+                        let priority = h.priority.unwrap_or(10);
+                        out.push_str(&format!("    \\add_action('{}', '\\\\{}\\{}', {}, {});\n", h.name, ns, php_ident(&format!("__wpx_hook_{}", h.name)), priority, h.params.len()));
                     }
                     WDecl::Filter(f) => {
-                        out.push_str(&format!("    \\add_filter('{}', '\\\\{}\\{}', 10, {});\n", f.name, ns, php_ident(&format!("__wpx_filter_{}", f.name)), f.params.len()));
+                        let priority = f.priority.unwrap_or(10);
+                        out.push_str(&format!("    \\add_filter('{}', '\\\\{}\\{}', {}, {});\n", f.name, ns, php_ident(&format!("__wpx_filter_{}", f.name)), priority, f.params.len()));
                     }
                     _ => {}
                 }
@@ -404,23 +676,27 @@ impl Gen {
             }
         }
         for m in &program.modules {
+            for d in &m.decls {
+                if let WDecl::Taxonomy(t) = d {
+                    let targets: Vec<String> = t.post_types.iter().map(|p| format!("'{}'", escape_sq(p))).collect();
+                    out.push_str(&format!("    \\register_taxonomy('{}', [{}], [", escape_sq(&t.slug), targets.join(", ")));
+                    if let Some(v) = &t.label { out.push_str(&format!("'label' => '{}', ", escape_sq(v))); }
+                    if let Some(v) = t.public_flag { out.push_str(&format!("'public' => {}, ", php_bool(v))); }
+                    if let Some(v) = t.hierarchical { out.push_str(&format!("'hierarchical' => {}, ", php_bool(v))); }
+                    if let Some(v) = t.show_ui { out.push_str(&format!("'show_ui' => {}, ", php_bool(v))); }
+                    if let Some(v) = t.show_in_rest { out.push_str(&format!("'show_in_rest' => {}, ", php_bool(v))); }
+                    if let Some(v) = &t.rest_base { out.push_str(&format!("'rest_base' => '{}', ", escape_sq(v))); }
+                    out.push_str("]);\n");
+                }
+            }
+        }
+        for m in &program.modules {
             let ns = self.ns_of_package(&m.package_id);
             for d in &m.decls {
                 if let WDecl::Block(b) = d {
                     let render_fn = format!("__wpx_block_{}", slugify_fn(&b.name));
-                    out.push_str(&format!("    \\register_block_type('{}', [\n", escape_sq(&b.name)));
-                    if let Some(t) = &b.title { out.push_str(&format!("        'title' => '{}',\n", escape_sq(t))); }
-                    if let Some(c) = &b.category { out.push_str(&format!("        'category' => '{}',\n", escape_sq(c))); }
-                    out.push_str("        'attributes' => [\n");
-                    for a in &b.attributes {
-                        out.push_str(&format!("            '{}' => ['type' => '{}'", escape_sq(&a.name), block_attr_type(&a.ty)));
-                        if let Some(def) = &a.default {
-                            out.push_str(&format!(", 'default' => {}", lit_php(def)));
-                        }
-                        out.push_str("],\n");
-                    }
-                    out.push_str("        ],\n");
-                    out.push_str(&format!("        'render_callback' => '\\\\{}\\{}',\n", ns, php_ident(&render_fn)));
+                    out.push_str(&format!("    \\register_block_type(__DIR__ . '/assets/blocks/{}', [\n", block_asset_stem(&b.name)));
+                    out.push_str(&format!("        'render_callback' => '\\{}\\{}',\n", ns, php_ident(&render_fn)));
                     out.push_str("    ]);\n");
                 }
             }
@@ -450,6 +726,11 @@ impl Gen {
 
         out.push_str("\\register_activation_hook(__FILE__, '__wpx_activate');\n\n");
         out.push_str("function __wpx_activate(): void\n{\n");
+        out.push_str("    $missing = __wpx_requirement_missing();\n");
+        out.push_str("    if ($missing !== '') {\n");
+        out.push_str("        \\deactivate_plugins(\\plugin_basename(__FILE__));\n");
+        out.push_str("        \\wp_die(\\esc_html($missing), 'Plugin activation failed', ['back_link' => true]);\n");
+        out.push_str("    }\n");
         out.push_str("    if (\\is_multisite()) {\n        \\wp_die('WPX v0.1 does not support multisite.');\n    }\n");
         out.push_str("    __wpx_dbdelta();\n}\n\n");
         out.push_str("function __wpx_dbdelta(): void\n{\n");
@@ -468,10 +749,64 @@ impl Gen {
                 }
             }
         }
+        out.push_str("}\n\n");
+
+        // Uninstall lifecycle (05 §3/§10.2, D-164): the root header's
+        // `drop_on_uninstall` governs table models build-wide (D-48);
+        // post_meta content is WordPress content and is never deleted.
+        out.push_str("\\register_uninstall_hook(__FILE__, '__wpx_uninstall');\n\n");
+        out.push_str("function __wpx_uninstall(): void\n{\n");
+        if self.drop_on_uninstall {
+            out.push_str("    global $wpdb;\n");
+            for m in &program.modules {
+                for d in &m.decls {
+                    if let WDecl::Model(mm) = d {
+                        if mm.storage == StorageKind::Table {
+                            if let Some(table) = &mm.table {
+                                out.push_str(&format!("    $wpdb->query(\"DROP TABLE IF EXISTS {{$wpdb->prefix}}{}\");\n", escape_sq(table)));
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            out.push_str("    // wpx: drop_on_uninstall is false; tables are retained.\n");
+        }
+        if program.modules.iter().flat_map(|m| &m.decls).any(|d| matches!(d, WDecl::Model(mm) if mm.storage == StorageKind::PostMeta)) {
+            out.push_str("    // wpx: post_meta posts/meta are retained on uninstall (D-164).\n");
+        }
         out.push_str("}\n");
+
+        // Asset enqueues (8.5/D-188): one hook per used context.
+        for (ctx_name, hook) in [
+            (GenAssetContext::Frontend, "wp_enqueue_scripts"),
+            (GenAssetContext::Admin, "admin_enqueue_scripts"),
+            (GenAssetContext::Editor, "enqueue_block_editor_assets"),
+        ] {
+            let ctx_assets: Vec<&GenAsset> = self.assets.iter().filter(|a| a.context == ctx_name).collect();
+            if ctx_assets.is_empty() {
+                continue;
+            }
+            let fname = match ctx_name {
+                GenAssetContext::Frontend => "__wpx_enqueue_frontend",
+                GenAssetContext::Admin => "__wpx_enqueue_admin",
+                GenAssetContext::Editor => "__wpx_enqueue_editor",
+            };
+            out.push_str(&format!("function {}(): void\n{{\n", fname));
+            for a in &ctx_assets {
+                let deps = a.deps.iter().map(|d| format!("'{}'", escape_sq(d))).collect::<Vec<_>>().join(", ");
+                if a.is_script {
+                    out.push_str(&format!("    \\wp_enqueue_script('{}', \\plugins_url('{}', __FILE__), [{}], '{}', true);\n", escape_sq(&a.handle), escape_sq(&a.file), deps, escape_sq(&self.version)));
+                } else {
+                    out.push_str(&format!("    \\wp_enqueue_style('{}', \\plugins_url('{}', __FILE__), [{}], '{}');\n", escape_sq(&a.handle), escape_sq(&a.file), deps, escape_sq(&self.version)));
+                }
+            }
+            out.push_str("}\n\n");
+            out.push_str(&format!("\\add_action('{}', '{}');\n\n", hook, fname));
+        }
         let key = slug_key(&self.slug);
         let mut out = out;
-        for fname in ["__wpx_requirements_met", "__wpx_load_registrations", "__wpx_register_rest", "__wpx_register_init", "__wpx_register_admin", "__wpx_activate", "__wpx_dbdelta"] {
+        for fname in ["__wpx_requirement_missing", "__wpx_find_plugin", "__wpx_version_satisfies", "__wpx_load_registrations", "__wpx_register_rest", "__wpx_register_init", "__wpx_register_admin", "__wpx_activate", "__wpx_dbdelta", "__wpx_uninstall", "__wpx_enqueue_frontend", "__wpx_enqueue_admin", "__wpx_enqueue_editor"] {
             let renamed = format!("__wpx_{}_{}", key, fname.strip_prefix("__wpx_").unwrap_or(fname));
             out = out.replace(fname, &renamed);
         }
@@ -484,11 +819,23 @@ impl Gen {
             WDecl::Class(c) => self.gen_class(c, ctx),
             WDecl::Model(m) => self.gen_model(m, ctx),
             WDecl::PostType(p) => vec![format!("// wpx: postType {} registered in bootstrap (span {})", p.name, span_line(p.span))],
+            WDecl::Taxonomy(t) => vec![format!("// wpx: taxonomy {} registered in bootstrap (span {})", t.slug, span_line(t.span))],
             WDecl::Endpoint(e) => self.gen_endpoint_fns(e, idx, ctx),
             WDecl::Hook(h) => vec![self.gen_hook_wrapper(h, ctx)],
             WDecl::Filter(f) => vec![self.gen_filter_wrapper(f, ctx)],
             WDecl::AdminPage(a) => vec![self.gen_admin_callback(a, ctx)],
             WDecl::Block(b) => vec![self.gen_block_render(b, ctx)],
+            WDecl::Component(c) => {
+                let as_fn = WFn {
+                    name: wpx_wpir::wpir::component_fn_name(&c.name),
+                    public: false,
+                    params: c.params.clone(),
+                    ret: Ty::Str,
+                    body: c.body.clone(),
+                    span: c.span,
+                };
+                vec![self.gen_function(&as_fn, ctx)]
+            }
             WDecl::Binding(b) => self.gen_binding(b, ctx),
         }
     }
@@ -532,6 +879,41 @@ impl Gen {
 
 fn binding_global(slug: &str, name: &str) -> String {
     format!("__wpx_{}_binding_{}", slug_key(slug), name)
+}
+
+/// Filesystem stem for a block's JS asset. Keep in sync with
+/// `wpx_gen_js::block_asset_stem` (D-179).
+fn block_script_handle(plugin_slug: &str, block_name: &str) -> String {
+    format!("{}-block-{}", plugin_slug, block_asset_stem(block_name))
+}
+
+fn block_asset_stem(block_name: &str) -> String {
+    let mut out = String::new();
+    for c in block_name.chars() {
+        if c.is_ascii_alphanumeric() {
+            out.push(c.to_ascii_lowercase());
+        } else {
+            out.push('-');
+        }
+    }
+    out.trim_matches('-').to_string()
+}
+
+fn decl_label_and_span(d: &WDecl) -> (String, wpx_ast::Span) {
+    match d {
+        WDecl::Fn(f) => (format!("fn {}", f.name), f.span),
+        WDecl::Class(c) => (format!("class {}", c.name), c.span),
+        WDecl::Model(m) => (format!("model {}", m.name), m.span),
+        WDecl::PostType(p) => (format!("postType {}", p.name), p.span),
+        WDecl::Taxonomy(t) => (format!("taxonomy {}", t.slug), t.span),
+        WDecl::Endpoint(e) => (format!("endpoint {} {}", e.method, e.path), e.span),
+        WDecl::Hook(h) => (format!("hook {}", h.name), h.span),
+        WDecl::Filter(f) => (format!("filter {}", f.name), f.span),
+        WDecl::AdminPage(a) => (format!("admin_page {}", a.slug), a.span),
+        WDecl::Block(b) => (format!("block {}", b.name), b.span),
+        WDecl::Component(c) => (format!("component {}", c.name), c.span),
+        WDecl::Binding(b) => (format!("binding {}", b.name), b.span),
+    }
 }
 
 fn slug_key(slug: &str) -> String {
@@ -634,35 +1016,30 @@ fn ddl_columns(m: &WModel) -> String {
     let mut cols: Vec<String> = Vec::new();
     let mut pk: Option<String> = None;
     for f in &m.fields {
-        let col_type = match &f.ty {
+        let (base_ty, nullable) = f.ty.strip_nullable();
+        let col_type = match &base_ty {
             Ty::Int => {
                 if f.primary {
                     pk = Some(f.name.clone());
                     "bigint(20) unsigned NOT NULL AUTO_INCREMENT".to_string()
-                } else if f.ty.is_nullable() {
+                } else if nullable {
                     "bigint(20) NULL".to_string()
                 } else {
                     "bigint(20) NOT NULL".to_string()
                 }
             }
-            Ty::Str | Ty::Email => if f.ty.is_nullable() { "longtext NULL".to_string() } else { "longtext NOT NULL".to_string() },
-            Ty::Bool => if f.ty.is_nullable() { "tinyint(1) NULL".to_string() } else { "tinyint(1) NOT NULL".to_string() },
-            Ty::DateTime => if f.ty.is_nullable() { "datetime NULL".to_string() } else { "datetime NOT NULL".to_string() },
+            Ty::Str | Ty::Email => if nullable { "longtext NULL".to_string() } else { "longtext NOT NULL".to_string() },
+            Ty::Bool => if nullable { "tinyint(1) NULL".to_string() } else { "tinyint(1) NOT NULL".to_string() },
+            Ty::DateTime => if nullable { "datetime NULL".to_string() } else { "datetime NOT NULL".to_string() },
             Ty::Decimal { scale } => {
-                let inner = match scale {
-                    Some(_) => {
-                        let stripped = f.ty.strip_nullable().0;
-                        match &stripped {
-                            Ty::Decimal { scale: Some(s) } => format!("decimal(20,{})", s),
-                            _ => "decimal(20,6)".to_string(),
-                        }
-                    }
+                let inner_type = match scale {
+                    Some(sv) => format!("decimal(20,{})", sv),
                     None => "decimal(20,6)".to_string(),
                 };
-                if f.ty.is_nullable() { format!("{} NULL", inner) } else { format!("{} NOT NULL", inner) }
+                if nullable { format!("{} NULL", inner_type) } else { format!("{} NOT NULL", inner_type) }
             }
             _ => {
-                if f.ty.is_nullable() { "longtext NULL".to_string() } else { "longtext NOT NULL".to_string() }
+                if nullable { "longtext NULL".to_string() } else { "longtext NOT NULL".to_string() }
             }
         };
         if f.primary && pk.is_none() {
@@ -674,7 +1051,81 @@ fn ddl_columns(m: &WModel) -> String {
     if let Some(pk_name) = pk {
         sql.push_str(&format!(", PRIMARY KEY (`{}`)", pk_name));
     }
+    let table = m.table.clone().unwrap_or_default();
+    for f in &m.fields {
+        if (f.index || f.unique) && !f.primary {
+            let key_kind = if f.unique { "UNIQUE KEY" } else { "KEY" };
+            let name = index_name(if f.unique { "uniq" } else { "idx" }, &table, &f.name);
+            let stringy = matches!(&f.ty.strip_nullable().0, Ty::Str | Ty::Email);
+            let target = if stringy && !f.unique { format!("`{}`(191)", f.name) } else { format!("`{}`", f.name) };
+            sql.push_str(&format!(", {} `{}` ({})", key_kind, name, target));
+        }
+    }
     sql
+}
+
+fn index_name(prefix: &str, table: &str, field: &str) -> String {
+    let base = format!("{}_{}_{}", prefix, table, field);
+    if base.len() <= 64 {
+        return base;
+    }
+    let digest = sha256_hex(base.as_bytes());
+    format!("{}_{}", &base[..55], &digest[..8])
+}
+
+const SHA256_INIT: [u32; 8] = [
+    0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
+];
+
+const SHA256_K: [u32; 64] = [
+    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+    0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+    0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+    0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+    0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+    0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+];
+
+fn sha256_hex(bytes: &[u8]) -> String {
+    let mut h = SHA256_INIT;
+    let bit_len = (bytes.len() as u64).wrapping_mul(8);
+    let mut data = bytes.to_vec();
+    data.push(0x80);
+    while data.len() % 64 != 56 {
+        data.push(0);
+    }
+    data.extend_from_slice(&bit_len.to_be_bytes());
+    for chunk in data.chunks_exact(64) {
+        let mut w = [0u32; 64];
+        for (i, word) in chunk.chunks_exact(4).enumerate() {
+            w[i] = u32::from_be_bytes([word[0], word[1], word[2], word[3]]);
+        }
+        for i in 16..64 {
+            let s0 = w[i - 15].rotate_right(7) ^ w[i - 15].rotate_right(18) ^ (w[i - 15] >> 3);
+            let s1 = w[i - 2].rotate_right(17) ^ w[i - 2].rotate_right(19) ^ (w[i - 2] >> 10);
+            w[i] = w[i - 16].wrapping_add(s0).wrapping_add(w[i - 7]).wrapping_add(s1);
+        }
+        let [mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut hh] = h;
+        for i in 0..64 {
+            let s1 = e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25);
+            let ch = (e & f) ^ ((!e) & g);
+            let t1 = hh.wrapping_add(s1).wrapping_add(ch).wrapping_add(SHA256_K[i]).wrapping_add(w[i]);
+            let s0 = a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22);
+            let maj = (a & b) ^ (a & c) ^ (b & c);
+            let t2 = s0.wrapping_add(maj);
+            hh = g; g = f; f = e; e = d.wrapping_add(t1);
+            d = c; c = b; b = a; a = t1.wrapping_add(t2);
+        }
+        h[0] = h[0].wrapping_add(a); h[1] = h[1].wrapping_add(b);
+        h[2] = h[2].wrapping_add(c); h[3] = h[3].wrapping_add(d);
+        h[4] = h[4].wrapping_add(e); h[5] = h[5].wrapping_add(f);
+        h[6] = h[6].wrapping_add(g); h[7] = h[7].wrapping_add(hh);
+    }
+    let mut out = String::with_capacity(64);
+    for word in h { out.push_str(&format!("{:08x}", word)); }
+    out
 }
 
 pub fn endpoint_fn_names(e: &WEndpoint, idx: usize) -> (String, String) {
@@ -890,7 +1341,8 @@ impl Gen {
             _ => expr_code.to_string(),
         };
         if nullable {
-            format!("({} ?? null)", cast)
+            // (cast ?? null) never triggers: (int)(null) === 0 in PHP.
+            format!("({} === null ? null : {})", expr_code, cast)
         } else {
             cast
         }
@@ -1082,11 +1534,26 @@ impl Gen {
         if has_validate {
             out.push(format!("        $__wpx_bad = static::validateValues($this->toArray());\n        if ($__wpx_bad !== null) {{ return \\{}\\WPX\\Result::failure('validation_failed', $__wpx_bad . ' is invalid.'); }}", root));
         }
-        let set_parts: Vec<String> = m.fields.iter().filter(|f| !f.primary).map(|f| format!("`{}` = {}", f.name, Self::ph_placeholder(&f.ty))).collect();
-        let set_vals: Vec<String> = m.fields.iter().filter(|f| !f.primary).map(|f| format!("$this->{}", f.name)).collect();
-        if set_parts.is_empty() {
+        let set_fields: Vec<&WModelField> = m.fields.iter().filter(|f| !f.primary).collect();
+        if set_fields.is_empty() {
             out.push(format!("        return \\{}\\WPX\\Result::success();", root));
+        } else if set_fields.iter().any(|f| f.ty.is_nullable()) {
+            // Dynamic SET list (10.1 L3 fix): wpdb binds null as 0/'', so
+            // nullable fields are assigned NULL explicitly when null.
+            out.push("        $__wpx_sets = []; $__wpx_params = [];".to_string());
+            for f in &set_fields {
+                if f.ty.is_nullable() {
+                    out.push(format!("        if ($this->{} !== null) {{ $__wpx_sets[] = '`{}` = {}'; $__wpx_params[] = $this->{}; }} else {{ $__wpx_sets[] = '`{}` = NULL'; }}", f.name, f.name, Self::ph_placeholder(&f.ty), f.name, f.name));
+                } else {
+                    out.push(format!("        $__wpx_sets[] = '`{}` = {}'; $__wpx_params[] = $this->{};", f.name, Self::ph_placeholder(&f.ty), f.name));
+                }
+            }
+            out.push(format!("        $__wpx_params[] = $this->{};", pk_name));
+            out.push(format!("        $__wpx_ok = $wpdb->query($wpdb->prepare(\"UPDATE {{$wpdb->prefix}}{} SET \" . \\implode(', ', $__wpx_sets) . \" WHERE `{}` = %d\", ...$__wpx_params));", escape_sq(&table), pk_name));
+            out.push(format!("        return $__wpx_ok === false ? \\{}\\WPX\\Result::failure('db_error', 'Database write failed.') : \\{}\\WPX\\Result::success();", root, root));
         } else {
+            let set_parts: Vec<String> = set_fields.iter().map(|f| format!("`{}` = {}", f.name, Self::ph_placeholder(&f.ty))).collect();
+            let set_vals: Vec<String> = set_fields.iter().map(|f| format!("$this->{}", f.name)).collect();
             out.push(format!("        $__wpx_ok = $wpdb->query($wpdb->prepare(\"UPDATE {{$wpdb->prefix}}{} SET {} WHERE `{}` = %d\", {}, $this->{}));", escape_sq(&table), set_parts.join(", "), pk_name, set_vals.join(", "), pk_name));
             out.push(format!("        return $__wpx_ok === false ? \\{}\\WPX\\Result::failure('db_error', 'Database write failed.') : \\{}\\WPX\\Result::success();", root, root));
         }
@@ -1115,12 +1582,26 @@ impl Gen {
             out.push(format!("        $__wpx_bad = static::validateValues($__wpx_v);\n        if ($__wpx_bad !== null) {{ return \\{}\\WPX\\Result::failure('validation_failed', $__wpx_bad . ' is invalid.'); }}", root));
         }
         let ins_fields: Vec<&WModelField> = m.fields.iter().filter(|f| !f.primary).collect();
-        let ins_cols: Vec<String> = ins_fields.iter().map(|f| format!("`{}`", f.name)).collect();
-        let ins_ph: Vec<String> = ins_fields.iter().map(|f| Self::ph_placeholder(&f.ty).to_string()).collect();
-        let ins_vals: Vec<String> = ins_fields.iter().map(|f| format!("$__wpx_v['{}']", escape_sq(&f.name))).collect();
-        if ins_vals.is_empty() {
+        if ins_fields.iter().any(|f| f.ty.is_nullable()) {
+            // Dynamic column list (10.1 L3 fix): null-valued nullable
+            // fields are omitted so the DB default (NULL) applies; wpdb
+            // would otherwise bind null as 0/'' via placeholders.
+            out.push("        $__wpx_cols = []; $__wpx_ph = []; $__wpx_params = [];".to_string());
+            for f in &ins_fields {
+                if f.ty.is_nullable() {
+                    out.push(format!("        if ($__wpx_v['{}'] !== null) {{ $__wpx_cols[] = '`{}`'; $__wpx_ph[] = '{}'; $__wpx_params[] = $__wpx_v['{}']; }}", escape_sq(&f.name), f.name, Self::ph_placeholder(&f.ty), escape_sq(&f.name)));
+                } else {
+                    out.push(format!("        $__wpx_cols[] = '`{}`'; $__wpx_ph[] = '{}'; $__wpx_params[] = $__wpx_v['{}'];", f.name, Self::ph_placeholder(&f.ty), escape_sq(&f.name)));
+                }
+            }
+            out.push(format!("        $__wpx_sql = \\implode(', ', $__wpx_cols) === '' ? \"INSERT INTO {{$wpdb->prefix}}{} () VALUES ()\" : \"INSERT INTO {{$wpdb->prefix}}{} (\" . \\implode(', ', $__wpx_cols) . \") VALUES (\" . \\implode(', ', $__wpx_ph) . \")\";", escape_sq(&table), escape_sq(&table)));
+            out.push("        $__wpx_ok = $wpdb->query($wpdb->prepare($__wpx_sql, ...$__wpx_params));".to_string());
+        } else if ins_fields.is_empty() {
             out.push(format!("        $__wpx_ok = $wpdb->query($wpdb->prepare(\"INSERT INTO {{$wpdb->prefix}}{} () VALUES ()\"));", escape_sq(&table)));
         } else {
+            let ins_cols: Vec<String> = ins_fields.iter().map(|f| format!("`{}`", f.name)).collect();
+            let ins_ph: Vec<String> = ins_fields.iter().map(|f| Self::ph_placeholder(&f.ty).to_string()).collect();
+            let ins_vals: Vec<String> = ins_fields.iter().map(|f| format!("$__wpx_v['{}']", escape_sq(&f.name))).collect();
             out.push(format!("        $__wpx_ok = $wpdb->query($wpdb->prepare(\"INSERT INTO {{$wpdb->prefix}}{} ({}) VALUES ({})\", {}));", escape_sq(&table), ins_cols.join(", "), ins_ph.join(", "), ins_vals.join(", ")));
         }
         out.push(format!("        if ($__wpx_ok === false) {{ return \\{}\\WPX\\Result::failure('db_error', 'Database write failed.'); }}", root));
@@ -1148,7 +1629,17 @@ impl Gen {
         out.push("        $sql .= ' ORDER BY ' . \\implode(', ', $orderParts);".to_string());
         out.push("        if ($q->limit !== null) { $sql .= ' LIMIT %d'; $params[] = $q->limit; if ($q->offset > 0) { $sql .= ' OFFSET %d'; $params[] = $q->offset; } }".to_string());
         out.push("        $rows = $wpdb->get_results($wpdb->prepare($sql, ...$params), ARRAY_A) ?: [];".to_string());
-        out.push("        if ($q->select !== null) { return $rows; }".to_string());
+        // Select-projection rows bypass hydration; apply the same field
+        // casts fromRow uses so typed values stay typed (10.1 L3 fix).
+        {
+            let cast_parts: Vec<String> = m
+                .fields
+                .iter()
+                .map(|f| format!("'{}' => static fn($v) => {}", escape_sq(&f.name), self.cast_code(&f.ty, "$v")))
+                .collect();
+            out.push(format!("        $__wpx_casts = [{}];", cast_parts.join(", ")));
+        }
+        out.push("        if ($q->select !== null) { foreach ($rows as &$__wpx_r) { foreach ($__wpx_r as $__wpx_k => $__wpx_v) { if (isset($__wpx_casts[$__wpx_k])) { $__wpx_r[$__wpx_k] = $__wpx_casts[$__wpx_k]($__wpx_v); } } } unset($__wpx_r); return $rows; }".to_string());
         out.push("        return \\array_map(static fn($r) => static::fromRow($r), $rows);".to_string());
         out.push("    }".to_string());
 
@@ -1318,16 +1809,32 @@ impl Gen {
             lines.push(format!("    {} = (string) ($__wpx_url['{}'] ?? '');", var, escape_sq(pp)));
         }
         if let Some(csrf) = &e.csrf {
-            let (nonce_key, action) = match csrf.kind.as_str() {
-                "form" => ("_wpnonce", csrf.action.clone().unwrap_or_else(|| "wpx_csrf".to_string())),
-                "ajax" => ("security", csrf.action.clone().unwrap_or_else(|| "wpx_csrf".to_string())),
-                "custom" => ("nonce", csrf.action.clone().unwrap_or_else(|| "wpx_csrf".to_string())),
-                _ => ("", String::new()),
+            // 3.4 §5 nonce sources: request param(s), then the X-WP-Nonce
+            // header. `form` without an action verifies against WP's default
+            // action -1. Verification is side-effect-free (never check_*_referer).
+            let (param_keys, action_code): (&[&str], String) = match csrf.kind.as_str() {
+                "form" => (
+                    &["_wpnonce"],
+                    csrf.action.as_ref().map(|a| format!("'{}'", escape_sq(a))).unwrap_or_else(|| "-1".to_string()),
+                ),
+                "ajax" => (
+                    &["_ajax_nonce", "_wpnonce"],
+                    csrf.action.as_ref().map(|a| format!("'{}'", escape_sq(a))).unwrap_or_else(|| "-1".to_string()),
+                ),
+                "custom" => (
+                    &["nonce"],
+                    csrf.action.as_ref().map(|a| format!("'{}'", escape_sq(a))).unwrap_or_else(|| "-1".to_string()),
+                ),
+                _ => (&[], String::new()),
             };
-            if !nonce_key.is_empty() {
+            if !param_keys.is_empty() {
                 lines.push("    // wpx: csrf check (side-effect-free verify)".to_string());
-                lines.push(format!("    $__wpx_nonce = $__wpx_request->get_param('{}');", nonce_key));
-                lines.push(format!("    if (!\\is_string($__wpx_nonce) || !\\wp_verify_nonce($__wpx_nonce, '{}')) {{ return new \\WP_Error('csrf_failed', 'CSRF check failed.', ['status' => 403]); }}", escape_sq(&action)));
+                lines.push(format!("    $__wpx_nonce = $__wpx_request->get_param('{}');", param_keys[0]));
+                for extra in &param_keys[1..] {
+                    lines.push(format!("    if (!\\is_string($__wpx_nonce)) {{ $__wpx_nonce = $__wpx_request->get_param('{}'); }}", extra));
+                }
+                lines.push("    if (!\\is_string($__wpx_nonce)) { $__wpx_nonce = $__wpx_request->get_header('X-WP-Nonce'); }".to_string());
+                lines.push(format!("    if (!\\is_string($__wpx_nonce) || !\\wp_verify_nonce($__wpx_nonce, {})) {{ return new \\WP_Error('csrf_failed', 'CSRF check failed.', ['status' => 403]); }}", action_code));
             } else {
                 lines.push("    // wpx: csrf core (comment only)".to_string());
             }
@@ -1414,11 +1921,13 @@ impl Gen {
         };
         let conv = gen_convert_code(kind, &raw, &self.root_ns);
         lines.push(format!("    {} = $__wpx_request->get_param('{}');", raw, escape_sq(&p.name)));
-        if nullable {
-            lines.push(format!("    {} = {} === null ? null : {};", var, raw, conv));
-        } else if let Some(def) = &p.default {
+        if let Some(def) = &p.default {
             lines.push(format!("    {} = {} === null ? {} : {};", var, raw, lit_php(def), conv));
-            lines.push(format!("    if ({} === null) {{ return new \\WP_Error('invalid_param', 'Invalid parameter.', ['status' => 400]); }}", var));
+            if !nullable {
+                lines.push(format!("    if ({} === null) {{ return new \\WP_Error('invalid_param', 'Invalid parameter.', ['status' => 400]); }}", var));
+            }
+        } else if nullable {
+            lines.push(format!("    {} = {} === null ? null : {};", var, raw, conv));
         } else {
             lines.push(format!("    {} = {} === null ? null : {};", var, raw, conv));
             lines.push(format!("    if ({} === null) {{ return new \\WP_Error('invalid_param', 'Invalid parameter.', ['status' => 400]); }}", var));

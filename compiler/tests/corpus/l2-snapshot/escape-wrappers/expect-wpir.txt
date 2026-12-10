@@ -1,0 +1,18 @@
+wpir-dump/v1
+(module package=app file=main.wpx file_id=1
+  (fn name=clean_text pub=false ret=string span=f1:180-250 params=[x:string,]
+    (return span=f1:223-244 (call ty=string span=f1:230-244 callee=native:esc_html:unverified (ident ty=string span=f1:242-243 name=x)))
+  )
+  (fn name=clean_url pub=false ret=string span=f1:256-324 params=[x:string,]
+    (return span=f1:298-318 (call ty=string span=f1:305-318 callee=native:esc_url:unverified (ident ty=string span=f1:316-317 name=x)))
+  )
+  (fn name=clean_post pub=false ret=string span=f1:330-405 params=[x:string,]
+    (return span=f1:373-399 (call ty=string span=f1:380-399 callee=native:wp_kses_post:unverified (ident ty=string span=f1:397-398 name=x)))
+  )
+  (fn name=render_card pub=false ret=string span=f1:411-599 params=[title:string,url:string,]
+    (let name=safe_title ty=string span=f1:472-507 (call ty=string span=f1:489-507 callee=native:esc_html:unverified (ident ty=string span=f1:501-506 name=title)))
+    (return span=f1:516-593 (template ty=string span=f1:523-593(template (element tag=div attr(title=Attr (ident ty=string span=f1:557-567 name=safe_title)) (output ctx=Text (ident ty=string span=f1:571-581 name=safe_title))))))
+  )
+)
+(registrations
+)

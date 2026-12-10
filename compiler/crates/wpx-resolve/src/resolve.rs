@@ -21,9 +21,16 @@ pub struct SourceFile {
 #[derive(Clone, Debug)]
 pub struct PackageInput {
     pub id: String,
+    /// Package slug used for the emitted PHP namespace (2.4 §3.5). For the app
+    /// package this is informational; generation uses the header slug. Library
+    /// packages use their manifest slug, independent of the import id.
+    pub slug: String,
     pub kind: PackageKind,
     pub entry: String,
     pub files: Vec<SourceFile>,
+    /// Root-app-only strict capability checking (3.4 §4.3): unknown
+    /// capabilities are errors. Always false for libraries.
+    pub strict_capabilities: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -32,6 +39,7 @@ pub enum RegistrationKind {
     Hook,
     Filter,
     PostType,
+    Taxonomy,
     AdminPage,
     Block,
 }
@@ -57,6 +65,8 @@ pub struct ResolvedProject {
     pub files: Vec<ResolvedFile>,
     pub registrations: Vec<Registration>,
     pub diagnostics: Vec<Diagnostic>,
+    /// package id → manifest slug (2.4 §3.5), used for emitted PHP namespaces.
+    pub package_slugs: HashMap<String, String>,
 }
 
 #[derive(Clone)]
@@ -108,11 +118,13 @@ pub fn decl_span(d: &TopDecl) -> Span {
         TopDecl::Class(c) => c.span,
         TopDecl::Model(m) => m.span,
         TopDecl::PostType(p) => p.span,
+        TopDecl::Taxonomy(t) => t.span,
         TopDecl::Endpoint(e) => e.span,
         TopDecl::Hook(h) => h.span,
         TopDecl::Filter(f) => f.span,
         TopDecl::AdminPage(a) => a.span,
         TopDecl::Block(b) => b.span,
+        TopDecl::Component(c) => c.span,
     }
 }
 
@@ -123,11 +135,13 @@ pub fn decl_public(d: &TopDecl) -> bool {
         TopDecl::Class(c) => c.public,
         TopDecl::Model(m) => m.public,
         TopDecl::PostType(p) => p.public,
+        TopDecl::Taxonomy(t) => t.public,
         TopDecl::Endpoint(e) => e.public,
         TopDecl::Hook(h) => h.public,
         TopDecl::Filter(f) => f.public,
         TopDecl::AdminPage(a) => a.public,
         TopDecl::Block(b) => b.public,
+        TopDecl::Component(c) => c.public,
     }
 }
 
@@ -137,6 +151,7 @@ pub fn registrable_kind(d: &TopDecl) -> Option<RegistrationKind> {
         TopDecl::Hook(_) => Some(RegistrationKind::Hook),
         TopDecl::Filter(_) => Some(RegistrationKind::Filter),
         TopDecl::PostType(_) => Some(RegistrationKind::PostType),
+        TopDecl::Taxonomy(_) => Some(RegistrationKind::Taxonomy),
         TopDecl::AdminPage(_) => Some(RegistrationKind::AdminPage),
         TopDecl::Block(_) => Some(RegistrationKind::Block),
         _ => None,
@@ -486,6 +501,7 @@ pub fn resolve_project(app_package_id: &str, packages: &[PackageInput]) -> Resul
                     }
                 }
                 TopDecl::PostType(p) => add_global(&mut ctx.diags, "postType", p.name.clone(), p.span),
+                TopDecl::Taxonomy(t) => add_global(&mut ctx.diags, "taxonomy", t.slug.clone(), t.span),
                 TopDecl::Block(b) => add_global(&mut ctx.diags, "block", b.name.clone(), b.span),
                 TopDecl::AdminPage(a) => add_global(&mut ctx.diags, "admin", a.slug.clone(), a.span),
                 TopDecl::Endpoint(e) => add_global(&mut ctx.diags, "route", format!("{} {}", method_str(e.method), e.path), e.span),
@@ -537,7 +553,8 @@ pub fn resolve_project(app_package_id: &str, packages: &[PackageInput]) -> Resul
                 }
             }
         }
-        let mut ds = check_file(&parsed.unit, table, &file_import_labels, key == entry_key, &post_type_slugs);
+        let strict = packages[parsed.pkg_idx].strict_capabilities;
+        let mut ds = check_file(&parsed.unit, table, &file_import_labels, key == entry_key, &post_type_slugs, strict);
         ctx.diags.append(&mut ds);
     }
 
@@ -563,7 +580,12 @@ pub fn resolve_project(app_package_id: &str, packages: &[PackageInput]) -> Resul
         let fi = ctx.index[k];
         ResolvedFile { package_id: ctx.packages[k.0].id.clone(), path: k.1.clone(), unit: ctx.parsed[fi].unit.clone() }
     }).collect();
-    Ok(ResolvedProject { files, registrations, diagnostics: ctx.diags })
+    let package_slugs: HashMap<String, String> = ctx
+        .packages
+        .iter()
+        .map(|p| (p.id.clone(), if p.slug.is_empty() { p.id.clone() } else { p.slug.clone() }))
+        .collect();
+    Ok(ResolvedProject { files, registrations, diagnostics: ctx.diags, package_slugs })
 }
 
 fn symbol_name(d: &TopDecl) -> Option<&str> {
@@ -572,6 +594,7 @@ fn symbol_name(d: &TopDecl) -> Option<&str> {
         TopDecl::Fn(f) => Some(f.name.name.as_str()),
         TopDecl::Class(c) => Some(c.name.name.as_str()),
         TopDecl::Model(m) => Some(m.name.name.as_str()),
+        TopDecl::Component(c) => Some(c.name.name.as_str()),
         _ => None,
     }
 }
@@ -615,6 +638,7 @@ fn collect_unsafe_decl(d: &TopDecl, out: &mut Vec<(String, Span)>) {
         }
         TopDecl::Hook(h) => collect_unsafe_stmts(&h.body.statements, out),
         TopDecl::Filter(f) => collect_unsafe_stmts(&f.body.statements, out),
+        TopDecl::Taxonomy(_) => {}
         TopDecl::AdminPage(a) => {
             for item in &a.items {
                 if let AdminItem::Content { items, .. } = item {
@@ -624,10 +648,16 @@ fn collect_unsafe_decl(d: &TopDecl, out: &mut Vec<(String, Span)>) {
         }
         TopDecl::Block(b) => {
             for item in &b.items {
-                if let BlockItem::Render { body, .. } = item {
-                    collect_unsafe_stmts(&body.statements, out);
+                match item {
+                    BlockItem::Render { body, .. } | BlockItem::Edit { body, .. } => {
+                        collect_unsafe_stmts(&body.statements, out);
+                    }
+                    _ => {}
                 }
             }
+        }
+        TopDecl::Component(c) => {
+            collect_unsafe_stmts(&c.body.statements, out);
         }
         TopDecl::PostType(_) => {}
     }

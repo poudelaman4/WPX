@@ -1,0 +1,134 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "WPX",
+  "scopeName": "source.wpx",
+  "patterns": [
+    { "include": "#comment" },
+    { "include": "#unsafe-php" },
+    { "include": "#string" },
+    { "include": "#number" },
+    { "include": "#keyword" },
+    { "include": "#declaration" },
+    { "include": "#type" },
+    { "include": "#constant" },
+    { "include": "#function-call" },
+    { "include": "#template-element" },
+    { "include": "#attribute" }
+  ],
+  "repository": {
+    "comment": {
+      "name": "comment.line.double-slash.wpx",
+      "match": "//.*$"
+    },
+    "unsafe-php": {
+      "comment": "unsafe php { ... } bodies are raw PHP (06 native interop)",
+      "begin": "\\bunsafe\\s+php\\s*\\{",
+      "end": "\\}",
+      "name": "meta.embedded.block.php.wpx",
+      "patterns": [
+        {
+          "name": "comment.block.php",
+          "match": "/\\*.*?\\*/"
+        },
+        {
+          "name": "string.quoted.double.php",
+          "match": "\"(?:\\\\.|[^\"\\\\])*\""
+        },
+        {
+          "name": "string.quoted.single.php",
+          "match": "'(?:\\\\.|[^'\\\\])*'"
+        }
+      ]
+    },
+    "string": {
+      "name": "string.quoted.double.wpx",
+      "begin": "\"",
+      "end": "\"",
+      "patterns": [
+        {
+          "name": "constant.character.escape.wpx",
+          "match": "\\\\."
+        }
+      ]
+    },
+    "number": {
+      "patterns": [
+        {
+          "name": "constant.numeric.decimal.wpx",
+          "match": "\\b[0-9]+\\.[0-9]+\\b"
+        },
+        {
+          "name": "constant.numeric.integer.wpx",
+          "match": "\\b[0-9]+\\b"
+        }
+      ]
+    },
+    "keyword": {
+      "patterns": [
+        {
+          "name": "keyword.control.wpx",
+          "match": "\\b(if|else|for|in|while|break|continue|return|match)\\b"
+        },
+        {
+          "name": "keyword.storage.wpx",
+          "match": "\\b(let|const|pub|fn|class|model|endpoint|transaction|unsafe|template|import|as)\\b"
+        },
+        {
+          "name": "keyword.operator.wpx",
+          "match": "\\?\\?|==|!=|<=|>=|&&|\\|\\||=>"
+        }
+      ]
+    },
+    "declaration": {
+      "patterns": [
+        {
+          "name": "storage.type.wpx",
+          "match": "\\b(plugin|header|postType|taxonomy|hook|filter|admin_page|block|component)\\b"
+        },
+        {
+          "name": "meta.model-field.wpx",
+          "match": "\\b(storage|table|post_type|primary|default|auto|validate|index|unique)\\b"
+        },
+        {
+          "name": "meta.endpoint-field.wpx",
+          "match": "\\b(permission|csrf|paginate|params|sanitize|title|category|attributes|render|edit|content|columns|menu)\\b"
+        },
+        {
+          "name": "support.function.builtin.wpx",
+          "match": "\\b(input|validated|failure|success|int|decimal|string|datetime|email|use_state)\\b"
+        }
+      ]
+    },
+    "type": {
+      "name": "support.type.wpx",
+      "match": "\\b(string|int|bool|decimal|datetime|email|void|list|map|Result)\\b|\\b[A-Z][A-Za-z0-9_]*\\b"
+    },
+    "constant": {
+      "patterns": [
+        {
+          "name": "constant.language.wpx",
+          "match": "\\b(true|false|null)\\b"
+        },
+        {
+          "name": "support.constant.order.wpx",
+          "match": "\\bOrder\\.(asc|desc)\\b"
+        }
+      ]
+    },
+    "function-call": {
+      "name": "meta.function-call.wpx",
+      "match": "\\b[a-z_][A-Za-z0-9_]*\\s*(?=\\()",
+      "captures": {
+        "0": { "name": "entity.name.function.wpx" }
+      }
+    },
+    "template-element": {
+      "name": "entity.name.tag.wpx",
+      "match": "\\b(div|span|p|a|ul|ol|li|table|thead|tbody|tr|td|th|h1|h2|h3|h4|h5|h6|img|input|button|form|label|select|option|section|article|header|footer|main|nav|blockquote|code|pre|hr|br)\\b(?=\\s*(\\{|\\())"
+    },
+    "attribute": {
+      "name": "variable.other.wpx",
+      "match": "\\b(class|href|src|title|id|value|name|type|for|action|cite|poster|formaction)\\s*(?=\\:)"
+    }
+  }
+}

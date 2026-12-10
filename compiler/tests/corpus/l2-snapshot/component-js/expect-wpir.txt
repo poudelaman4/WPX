@@ -1,0 +1,17 @@
+wpir-dump/v1
+(module package=app file=main.wpx file_id=1
+  (component name=labeled_span span=f1:180-300 params=[text:string,]
+    (return span=f1:227-294 (template ty=string span=f1:234-294(template (element tag=span attr(class=Attr (lit ty=string span=f1:269-274 value="lbl")) (output ctx=Text (ident ty=string span=f1:278-282 name=text))))))
+  )
+  (block name=demo/x pub=false title=X category= permission=public span=f1:306-730
+    (attribute name=heading ty=string default="")
+    (render param=attributes span=f1:442-579
+      (return span=f1:475-569 (template ty=string span=f1:482-569(template (element tag=div (output ctx=Raw (call ty=string span=f1:515-527 callee=fn:__wpx_component_labeled_span (field-get ty=string span=f1:534-552 field=heading receiver=(ident ty={heading:string} span=f1:534-544 name=attributes))))))))
+    )
+  )
+)
+(registrations
+  (group action=init priority=9
+    (block package=app file=main.wpx decl=1 span=f1:306-730)
+  )
+)

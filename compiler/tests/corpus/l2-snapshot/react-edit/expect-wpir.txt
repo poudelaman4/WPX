@@ -1,0 +1,23 @@
+wpir-dump/v1
+(module package=app file=main.wpx file_id=1
+  (fn name=label_for pub=false ret=string span=f1:180-374 params=[label:string,]
+    (let name=upper ty=string span=f1:226-243 (ident ty=string span=f1:238-243 name=label))
+    (let name=i ty=int span=f1:252-261 (lit ty=int span=f1:260-261 value=int(0)))
+    (while span=f1:270-347 cond=(binop ty=bool span=f1:276-281 op=< (ident ty=int span=f1:276-277 name=i) (lit ty=int span=f1:280-281 value=int(2)))
+      (assign span=f1:296-315 place=(local upper) value=(binop ty=string span=f1:304-315 op=+ (ident ty=string span=f1:304-309 name=upper) (lit ty=string span=f1:312-315 value="!")))
+      (assign span=f1:328-337 place=(local i) value=(binop ty=int span=f1:332-337 op=+ (ident ty=int span=f1:332-333 name=i) (lit ty=int span=f1:336-337 value=int(1))))
+    )
+    (return span=f1:356-368 (ident ty=string span=f1:363-368 name=upper))
+  )
+  (block name=demo/counter pub=false title=Counter category= permission=public span=f1:380-1013
+    (attribute name=label ty=string default="Count")
+    (render param=attributes span=f1:531-647
+      (return span=f1:564-637 (template ty=string span=f1:571-637(template (element tag=span (output ctx=Text (field-get ty=string span=f1:605-621 field=label receiver=(ident ty={label:string} span=f1:605-615 name=attributes)))))))
+    )
+  )
+)
+(registrations
+  (group action=init priority=9
+    (block package=app file=main.wpx decl=1 span=f1:380-1013)
+  )
+)

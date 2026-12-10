@@ -1,0 +1,36 @@
+plugin Demo {
+    header {
+        name: "Demo"
+        slug: "demo"
+        version: "0.1.0"
+        requires: php ">=8.3", wordpress ">=6.5"
+        api: version "v1"
+    }
+
+    model Page {
+        storage: table
+        table: "pages"
+        id: int { primary }
+        title: string
+        url: string
+        body: string
+    }
+
+    admin_page "pages" {
+        title: "Pages"
+        permission: capability("edit_posts")
+
+        content {
+            p { "All pages" }
+            table of Page.all().limit(10) as page
+            columns {
+                td { page.title }
+                td { link(page.url) }
+                td { a(href: page.url, title: page.title) { page.title } }
+                td { img(src: page.url, alt: page.title) }
+                td { blockquote(cite: page.url) { page.title } }
+                td { raw(page.body) }
+            }
+        }
+    }
+}

@@ -1,0 +1,8 @@
+[package]
+kind = "app"
+name = "Bench App"
+slug = "bench-app"
+version = "0.1.0"
+entry = "plugin.wpx"
+
+[dependencies]

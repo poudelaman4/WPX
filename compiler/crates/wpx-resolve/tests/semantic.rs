@@ -16,9 +16,11 @@ fn app_main(decls: &str) -> String {
 fn pkg(id: &str, kind: PackageKind, entry: &str, files: &[(&str, &str)]) -> PackageInput {
     PackageInput {
         id: id.to_string(),
+        slug: id.to_string(),
         kind,
         entry: entry.to_string(),
         files: files.iter().map(|(p, s)| SourceFile { path: p.to_string(), source: s.to_string() }).collect(),
+        strict_capabilities: false,
     }
 }
 

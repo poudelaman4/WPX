@@ -1,0 +1,36 @@
+wpir-dump/v1
+(module package=app file=main.wpx file_id=1
+  (endpoint method=PUT path=/items/{id} span=f1:180-607 path_params=[id] permission=capability(edit_posts) csrf=form(demo_update_item) paginate=None
+    (param name=qty ty=int default=int(1))
+    (param name=note ty=string? default=-)
+    (param name=at ty=datetime? default=-)
+    (boundary EndpointOut)
+    (let name=item_id ty=int? span=f1:423-444 (convert ty=int? span=f1:437-444 kind=Int fallible=true arg=(ident ty=string span=f1:441-443 name=id)))
+    (if span=f1:453-540 cond=(binop ty=bool span=f1:456-471 op=== (ident ty=int? span=f1:456-463 name=item_id) (lit ty=null span=f1:467-471 value=null))
+      (return span=f1:486-530 (failure ty=Result<unknown> span=f1:493-530 (lit ty=string span=f1:501-512 value="not_found") (lit ty=string span=f1:514-529 value="No such item.")))
+    )
+    (return span=f1:549-601 (record ty={id:int,qty:int,note:string?,at:datetime?} span=f1:556-601 id=(ident ty=int span=f1:562-569 name=item_id) qty=(ident ty=int span=f1:576-579 name=qty) note=(ident ty=string? span=f1:587-591 name=note) at=(ident ty=datetime? span=f1:597-599 name=at)))
+  )
+  (endpoint method=PATCH path=/items/{id} span=f1:613-825 path_params=[id] permission=capability(edit_posts) csrf=ajax(demo_patch_item) paginate=None
+    (param name=qty ty=int? default=-)
+    (boundary EndpointOut)
+    (return span=f1:800-819 (record ty={qty:int?} span=f1:807-819 qty=(ident ty=int? span=f1:814-817 name=qty)))
+  )
+  (endpoint method=DELETE path=/items/{id} span=f1:831-945 path_params=[id] permission=public csrf=core() paginate=None
+    (boundary EndpointOut)
+    (return span=f1:917-939 (record ty={deleted:string} span=f1:924-939 deleted=(ident ty=string span=f1:935-937 name=id)))
+  )
+  (endpoint method=POST path=/items span=f1:951-1088 path_params=[] permission=public csrf=form() paginate=None
+    (param name=qty ty=int default=int(1))
+    (boundary EndpointOut)
+    (return span=f1:1063-1082 (record ty={qty:int} span=f1:1070-1082 qty=(ident ty=int span=f1:1077-1080 name=qty)))
+  )
+)
+(registrations
+  (group action=rest_api_init priority=0
+    (endpoint package=app file=main.wpx decl=0 span=f1:180-607)
+    (endpoint package=app file=main.wpx decl=1 span=f1:613-825)
+    (endpoint package=app file=main.wpx decl=2 span=f1:831-945)
+    (endpoint package=app file=main.wpx decl=3 span=f1:951-1088)
+  )
+)

@@ -1,0 +1,10 @@
+{
+  "apiVersion": 3,
+  "name": "demo/counter",
+  "title": "Counter",
+  "attributes": {
+    "label": { "type": "string", "default": "Count" }
+  },
+  "editorScript": "file:./demo-counter.js",
+  "textdomain": "demo"
+}

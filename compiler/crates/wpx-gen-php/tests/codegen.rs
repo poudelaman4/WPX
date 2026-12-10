@@ -35,9 +35,11 @@ model Student {
 fn generate(main: String) -> GeneratedArtifact {
     let pkgs = vec![PackageInput {
         id: "app".to_string(),
+        slug: "app".to_string(),
         kind: PackageKind::App,
         entry: "main.wpx".to_string(),
         files: vec![SourceFile { path: "main.wpx".to_string(), source: main }],
+        strict_capabilities: false,
     }];
     let (resolved, types) = check_project_typed("app", &pkgs).expect("checked ok");
     let prog = lower_project(&resolved, &types);
@@ -255,7 +257,10 @@ block "demo/card" {{
     assert!(src.contains("$attributes['studentId']"), "record field access:\n{}", src);
     let boot = find_file(&art, "demo.php");
     assert!(boot.contains("add_menu_page("), "admin registration:\n{}", boot);
-    assert!(boot.contains("register_block_type('demo/card'"), "block registration:\n{}", boot);
+    assert!(boot.contains("register_block_type(__DIR__ . '/assets/blocks/demo-card'"), "block registration:\n{}", boot);
+    let block_json = find_file(&art, "assets/blocks/demo-card/block.json");
+    assert!(block_json.contains("\"name\": \"demo/card\""), "block.json name:\n{}", block_json);
+    assert!(block_json.contains("\"studentId\""), "block.json attributes:\n{}", block_json);
     assert!(boot.contains("add_action('admin_menu', '__wpx_demo_register_admin', 9)"), "admin action priority 9:\n{}", boot);
     php_lint_all(&art);
 }

@@ -1,3 +1,20 @@
+pub mod analyze;
+pub mod lsp;
+pub mod build;
+pub mod devtools;
 pub mod driver;
+pub mod hash;
+pub mod json;
+pub mod manifest;
+pub mod project;
+pub mod scaffold;
+pub mod sourcemap;
+pub mod zip;
 
-pub use driver::{compile, CompileOutcome};
+pub use analyze::{analyze_project, check_project, AnalyzeOutcome, CheckOutcome};
+pub use scaffold::scaffold_project;
+pub use build::{build_project, package_project, BuildOptions, BuildOutcome};
+pub use devtools::{run_test_gate, watch_project, TestOutcome, WatchEvent};
+pub use driver::{compile, compile_with_manifest, CompileOutcome};
+pub use manifest::{AllowLists, DepSource, Dependency, Manifest, ManifestError};
+pub use project::{header_manifest_diags, LockDependency, LockFile, Project};

@@ -295,11 +295,13 @@ pub enum TopDecl {
     Class(ClassDecl),
     Model(ModelDecl),
     PostType(PostTypeDecl),
+    Taxonomy(TaxonomyDecl),
     Endpoint(EndpointDecl),
     Hook(HookDecl),
     Filter(FilterDecl),
     AdminPage(AdminPageDecl),
     Block(BlockDecl),
+    Component(ComponentDecl),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -363,6 +365,8 @@ pub struct FieldOptions {
     pub default: Option<Literal>,
     pub auto: Option<AutoKind>,
     pub validate: Option<Constraint>,
+    pub index: bool,
+    pub unique: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -398,6 +402,25 @@ pub enum PostTypeEntry {
     Public { value: bool, span: Span },
     ShowUi { value: bool, span: Span },
     Supports { value: Vec<Expr>, span: Span },
+    ShowInRest { value: bool, span: Span },
+    RestBase { value: String, span: Span },
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct TaxonomyDecl {
+    pub public: bool,
+    pub slug: String,
+    pub entries: Vec<TaxonomyEntry>,
+    pub span: Span,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum TaxonomyEntry {
+    For { post_types: Vec<String>, span: Span },
+    Label { value: String, span: Span },
+    Public { value: bool, span: Span },
+    Hierarchical { value: bool, span: Span },
+    ShowUi { value: bool, span: Span },
     ShowInRest { value: bool, span: Span },
     RestBase { value: String, span: Span },
 }
@@ -472,6 +495,8 @@ pub struct HookDecl {
     pub public: bool,
     pub name: Ident,
     pub params: Vec<Param>,
+    /// Optional `priority: INT` registration metadata (Phase 6 addendum D-171).
+    pub priority: Option<i64>,
     pub body: Block,
     pub span: Span,
 }
@@ -482,6 +507,8 @@ pub struct FilterDecl {
     pub name: Ident,
     pub params: Vec<Param>,
     pub return_type: Type,
+    /// Optional `priority: INT` registration metadata (Phase 6 addendum D-171).
+    pub priority: Option<i64>,
     pub body: Block,
     pub span: Span,
 }
@@ -510,6 +537,15 @@ pub enum MenuEntry {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+pub struct ComponentDecl {
+    pub public: bool,
+    pub name: Ident,
+    pub params: Vec<Param>,
+    pub body: Block,
+    pub span: Span,
+}
+
+#[derive(Clone, Debug, PartialEq)]
 pub struct BlockDecl {
     pub public: bool,
     pub name: String,
@@ -524,6 +560,7 @@ pub enum BlockItem {
     Permission { permission: Permission, span: Span },
     Attributes { entries: Vec<AttributeEntry>, span: Span },
     Render { attributes_param: Ident, body: Block, span: Span },
+    Edit { attributes_param: Ident, set_attributes_param: Option<Ident>, body: Block, span: Span },
 }
 
 #[derive(Clone, Debug, PartialEq)]

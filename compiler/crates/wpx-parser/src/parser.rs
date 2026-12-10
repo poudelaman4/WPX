@@ -403,7 +403,7 @@ impl Parser {
     fn is_top_decl_start(&self) -> bool {
         matches!(self.cur_ref(),
             TokenKind::Keyword(Keyword::Pub) | TokenKind::Keyword(Keyword::Fn) | TokenKind::Keyword(Keyword::Class) | TokenKind::Keyword(Keyword::Model) | TokenKind::Keyword(Keyword::Endpoint) | TokenKind::Keyword(Keyword::Const) | TokenKind::Keyword(Keyword::Let))
-            || matches!(self.cur_ref(), TokenKind::Ident(s) if matches!(s.as_str(), "postType" | "hook" | "filter" | "admin_page" | "block"))
+            || matches!(self.cur_ref(), TokenKind::Ident(s) if matches!(s.as_str(), "postType" | "taxonomy" | "hook" | "filter" | "admin_page" | "block" | "component"))
     }
 
     fn is_statement_start(&self) -> bool {
@@ -442,10 +442,12 @@ impl Parser {
             TokenKind::Keyword(Keyword::Model) => TopDecl::Model(self.parse_model_decl(public)),
             TokenKind::Keyword(Keyword::Endpoint) => TopDecl::Endpoint(self.parse_endpoint_decl(public)),
             TokenKind::Ident(s) if s == "postType" => TopDecl::PostType(self.parse_posttype_decl(public)),
+            TokenKind::Ident(s) if s == "taxonomy" => TopDecl::Taxonomy(self.parse_taxonomy_decl(public)),
             TokenKind::Ident(s) if s == "hook" => TopDecl::Hook(self.parse_hook_decl(public)),
             TokenKind::Ident(s) if s == "filter" => TopDecl::Filter(self.parse_filter_decl(public)),
             TokenKind::Ident(s) if s == "admin_page" => TopDecl::AdminPage(self.parse_admin_page_decl(public)),
             TokenKind::Ident(s) if s == "block" => TopDecl::Block(self.parse_block_decl(public)),
+            TokenKind::Ident(s) if s == "component" => TopDecl::Component(self.parse_component_decl(public)),
             _ => {
                 self.error_cur("E-WPX100", "expected declaration", None);
                 let sp = self.cur_span();
@@ -615,6 +617,12 @@ impl Parser {
                 self.pos += 1;
                 self.expect_kind(&TokenKind::Colon, "`:`");
                 opts.validate = Some(self.parse_constraint());
+            } else if self.peek_ident("index") {
+                self.pos += 1;
+                opts.index = true;
+            } else if self.peek_ident("unique") {
+                self.pos += 1;
+                opts.unique = true;
             } else {
                 self.error_cur("E-WPX100", "unknown field option", None);
                 self.sync_line();
@@ -714,6 +722,88 @@ impl Parser {
         }
         self.expect_kind(&TokenKind::RBrace, "`}`");
         PostTypeDecl { public, name, entries, span: Span::merge(start, self.prev_span()) }
+    }
+
+    fn parse_taxonomy_decl(&mut self, public: bool) -> TaxonomyDecl {
+        let start = self.cur_span();
+        self.pos += 1;
+        let slug = self.expect_string();
+        self.expect_kind(&TokenKind::LBrace, "`{`");
+        self.skip_nl();
+        let mut entries = Vec::new();
+        loop {
+            self.skip_nl();
+            if matches!(self.cur_ref(), TokenKind::RBrace) || self.at_eof() { break; }
+            let estart = self.cur_span();
+            if self.peek_ident("for") || matches!(self.cur_ref(), TokenKind::Keyword(Keyword::For)) {
+                self.pos += 1;
+                self.expect_kind(&TokenKind::Colon, "`:`");
+                let post_types = self.parse_string_list();
+                entries.push(TaxonomyEntry::For { post_types, span: Span::merge(estart, self.prev_span()) });
+            } else if self.peek_ident("label") {
+                self.pos += 1; self.expect_kind(&TokenKind::Colon, "`:`");
+                let v = self.expect_string();
+                entries.push(TaxonomyEntry::Label { value: v, span: Span::merge(estart, self.prev_span()) });
+            } else if self.peek_ident("public") {
+                self.pos += 1; self.expect_kind(&TokenKind::Colon, "`:`");
+                let v = self.parse_bool();
+                entries.push(TaxonomyEntry::Public { value: v, span: Span::merge(estart, self.prev_span()) });
+            } else if self.peek_ident("hierarchical") {
+                self.pos += 1; self.expect_kind(&TokenKind::Colon, "`:`");
+                let v = self.parse_bool();
+                entries.push(TaxonomyEntry::Hierarchical { value: v, span: Span::merge(estart, self.prev_span()) });
+            } else if self.peek_ident("show_ui") {
+                self.pos += 1; self.expect_kind(&TokenKind::Colon, "`:`");
+                let v = self.parse_bool();
+                entries.push(TaxonomyEntry::ShowUi { value: v, span: Span::merge(estart, self.prev_span()) });
+            } else if self.peek_ident("show_in_rest") {
+                self.pos += 1; self.expect_kind(&TokenKind::Colon, "`:`");
+                let v = self.parse_bool();
+                entries.push(TaxonomyEntry::ShowInRest { value: v, span: Span::merge(estart, self.prev_span()) });
+            } else if self.peek_ident("rest_base") {
+                self.pos += 1; self.expect_kind(&TokenKind::Colon, "`:`");
+                let v = self.expect_string();
+                entries.push(TaxonomyEntry::RestBase { value: v, span: Span::merge(estart, self.prev_span()) });
+            } else {
+                self.error_cur("E-WPX100", "unknown taxonomy entry", None);
+                self.sync_line();
+                continue;
+            }
+            if self.eat_kind(&TokenKind::Comma) { self.skip_nl(); continue; }
+            if self.is_nl() { self.skip_nl(); continue; }
+            if matches!(self.cur_ref(), TokenKind::RBrace) { break; }
+            if self.at_eof() { break; }
+            self.error_cur("E-WPX100", "expected taxonomy entry separator", None);
+            self.sync_line();
+        }
+        self.expect_kind(&TokenKind::RBrace, "`}`");
+        TaxonomyDecl { public, slug, entries, span: Span::merge(start, self.prev_span()) }
+    }
+
+    fn parse_string_list(&mut self) -> Vec<String> {
+        let mut out = Vec::new();
+        self.expect_kind(&TokenKind::LBracket, "`[`");
+        self.skip_nl();
+        loop {
+            self.skip_nl();
+            if matches!(self.cur_ref(), TokenKind::RBracket) || self.at_eof() { break; }
+            match self.cur_ref().clone() {
+                TokenKind::Str(v) => {
+                    self.pos += 1;
+                    out.push(v);
+                }
+                _ => {
+                    self.error_cur("E-WPX100", "expected string in list", None);
+                    self.sync_line();
+                }
+            }
+            self.skip_nl();
+            if self.eat_kind(&TokenKind::Comma) { self.skip_nl(); continue; }
+            break;
+        }
+        self.skip_nl();
+        self.expect_kind(&TokenKind::RBracket, "`]`");
+        out
     }
 
     fn parse_permission(&mut self) -> Permission {
@@ -861,8 +951,8 @@ impl Parser {
         self.pos += 1;
         let name = self.expect_ident();
         let params = if matches!(self.cur_ref(), TokenKind::LParen) { self.parse_params_parens() } else { vec![] };
-        let body = self.parse_block();
-        HookDecl { public, name, params, body, span: Span::merge(start, self.prev_span()) }
+        let (priority, body) = self.parse_registration_body();
+        HookDecl { public, name, params, priority, body, span: Span::merge(start, self.prev_span()) }
     }
 
     fn parse_filter_decl(&mut self, public: bool) -> FilterDecl {
@@ -872,8 +962,58 @@ impl Parser {
         let params = if matches!(self.cur_ref(), TokenKind::LParen) { self.parse_params_parens() } else { vec![] };
         self.expect_kind(&TokenKind::Colon, "`:`");
         let return_type = self.parse_type();
-        let body = self.parse_block();
-        FilterDecl { public, name, params, return_type, body, span: Span::merge(start, self.prev_span()) }
+        let (priority, body) = self.parse_registration_body();
+        FilterDecl { public, name, params, return_type, priority, body, span: Span::merge(start, self.prev_span()) }
+    }
+
+    /// Hook/filter body: an optional `priority: INT` line, then statements
+    /// (Phase 6 addendum D-171). The line is metadata only when followed by `:`.
+    fn parse_registration_body(&mut self) -> (Option<i64>, Block) {
+        let start = self.cur_span();
+        self.expect_kind(&TokenKind::LBrace, "`{`");
+        self.skip_nl();
+        let mut priority = None;
+        if self.peek_ident("priority") && matches!(self.peek_kind(1), TokenKind::Colon) {
+            self.pos += 1;
+            self.expect_kind(&TokenKind::Colon, "`:`");
+            let negate = self.eat_kind(&TokenKind::Minus);
+            match self.cur_ref().clone() {
+                TokenKind::Int(v) => {
+                    let sp = self.cur_span();
+                    self.pos += 1;
+                    match v.parse::<i64>() {
+                        Ok(mut n) => {
+                            if negate {
+                                n = -n;
+                            }
+                            priority = Some(n);
+                        }
+                        Err(_) => self.error("E-WPX100", "priority integer out of range", sp, None),
+                    }
+                }
+                _ => {
+                    self.error_cur("E-WPX100", "priority expects an integer", None);
+                }
+            }
+            self.skip_nl();
+        }
+        let mut statements = Vec::new();
+        loop {
+            self.skip_nl();
+            if matches!(self.cur_ref(), TokenKind::RBrace) || self.at_eof() {
+                break;
+            }
+            if !self.is_statement_start() {
+                self.error_cur("E-WPX100", "expected statement", None);
+                self.sync_line();
+                continue;
+            }
+            statements.push(self.parse_statement());
+            self.skip_nl();
+        }
+        let end = self.cur_span();
+        self.expect_kind(&TokenKind::RBrace, "`}`");
+        (priority, Block { statements, span: Span::merge(start, end) })
     }
 
     fn parse_attr_name(&mut self) -> String {
@@ -1020,13 +1160,23 @@ impl Parser {
                 }
                 self.expect_kind(&TokenKind::RBrace, "`}`");
                 items.push(BlockItem::Attributes { entries, span: Span::merge(istart, self.prev_span()) });
-            } else if self.peek_ident("render") {
+            } else if self.peek_ident("render") || self.peek_ident("edit") {
+                let is_edit = self.peek_ident("edit");
                 self.pos += 1;
                 self.expect_kind(&TokenKind::LParen, "`(`");
                 let param = self.expect_ident();
+                let mut set_param = None;
+                if is_edit && self.eat_kind(&TokenKind::Comma) {
+                    set_param = Some(self.expect_ident());
+                }
                 self.expect_kind(&TokenKind::RParen, "`)`");
                 let body = self.parse_block();
-                items.push(BlockItem::Render { attributes_param: param, body, span: Span::merge(istart, self.prev_span()) });
+                let span = Span::merge(istart, self.prev_span());
+                if is_edit {
+                    items.push(BlockItem::Edit { attributes_param: param, set_attributes_param: set_param, body, span });
+                } else {
+                    items.push(BlockItem::Render { attributes_param: param, body, span });
+                }
             } else {
                 self.error_cur("E-WPX100", "unknown block item", None);
                 self.sync_line();
@@ -1036,6 +1186,15 @@ impl Parser {
         }
         self.expect_kind(&TokenKind::RBrace, "`}`");
         BlockDecl { public, name, items, span: Span::merge(start, self.prev_span()) }
+    }
+
+    fn parse_component_decl(&mut self, public: bool) -> ComponentDecl {
+        let start = self.cur_span();
+        self.pos += 1;
+        let name = self.expect_ident();
+        let params = self.parse_params_parens();
+        let body = self.parse_block();
+        ComponentDecl { public, name, params, body, span: Span::merge(start, self.prev_span()) }
     }
 
     fn parse_block(&mut self) -> Block {

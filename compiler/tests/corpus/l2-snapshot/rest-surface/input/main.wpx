@@ -1,0 +1,49 @@
+plugin Demo {
+    header {
+        name: "Demo"
+        slug: "demo"
+        version: "0.1.0"
+        requires: php ">=8.3", wordpress ">=6.5"
+        api: version "v1"
+    }
+
+    endpoint PUT "/items/{id}" {
+        permission: capability("edit_posts")
+        csrf: form
+        action: "demo_update_item"
+        params: {
+            qty: int = 1,
+            note: string?,
+            at: datetime?
+        }
+        let item_id = int(id)
+        if item_id == null {
+            return failure("not_found", "No such item.")
+        }
+        return { id: item_id, qty: qty, note: note, at: at }
+    }
+
+    endpoint PATCH "/items/{id}" {
+        permission: capability("edit_posts")
+        csrf: ajax
+        action: "demo_patch_item"
+        params: {
+            qty: int?
+        }
+        return { qty: qty }
+    }
+
+    endpoint DELETE "/items/{id}" {
+        permission: public
+        csrf: core
+        return { deleted: id }
+    }
+
+    endpoint POST "/items" {
+        permission: public
+        csrf: form
+        params: { qty: int = 1 }
+        return { qty: qty }
+    }
+}
+

@@ -1,0 +1,23 @@
+plugin Demo {
+    header {
+        name: "Demo"
+        slug: "demo"
+        version: "0.1.0"
+        requires: php ">=8.3", wordpress ">=6.5"
+        api: version "v1"
+    }
+
+    admin_page "bare" {
+        permission: capability("manage_options")
+
+        content {
+            p { "Bare page" }
+        }
+    }
+
+    admin_page "titled" {
+        title: "Titled"
+        permission: capability("edit_posts")
+        menu { position: 42 }
+    }
+}

@@ -1,0 +1,42 @@
+plugin Demo {
+    header {
+        name: "Demo"
+        slug: "demo"
+        version: "0.1.0"
+        requires: php ">=8.3", wordpress ">=6.5"
+        api: version "v1"
+    }
+
+    block "demo/card" {
+        permission: public
+        title: "Card"
+        category: "widgets"
+        attributes {
+            heading: string = ""
+            url: string = ""
+        }
+
+        render(attributes) {
+            return template {
+                div(class: "card") {
+                    h2 { attributes.heading }
+                    a(href: attributes.url) { "Open" }
+                }
+            }
+        }
+
+        edit(attributes) {
+            let rows = ["one", "two"]
+            return template {
+                div(class: "card", title: attributes.heading) {
+                    h2 { attributes.heading }
+                    a(href: attributes.url) { "Open" }
+                    ul {
+                        table of rows as item
+                        columns { li { item } }
+                    }
+                }
+            }
+        }
+    }
+}

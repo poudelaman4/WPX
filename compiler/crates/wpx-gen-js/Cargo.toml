@@ -1,0 +1,9 @@
+[package]
+name = "wpx-gen-js"
+version = "1.0.0"
+edition.workspace = true
+
+[dependencies]
+wpx-ast = { path = "../wpx-ast" }
+wpx-check = { path = "../wpx-check" }
+wpx-wpir = { path = "../wpx-wpir" }

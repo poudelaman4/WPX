@@ -57,11 +57,13 @@ pub enum WDecl {
     Class(WClass),
     Model(WModel),
     PostType(WPostType),
+    Taxonomy(WTaxonomy),
     Endpoint(WEndpoint),
     Hook(WHook),
     Filter(WFilter),
     AdminPage(WAdminPage),
     Block(WBlock),
+    Component(WComponent),
     Binding(WBinding),
 }
 
@@ -113,6 +115,8 @@ pub struct WModelField {
     pub default: Option<LitVal>,
     pub auto: Option<AutoKind>,
     pub validate: Option<Constraint>,
+    pub index: bool,
+    pub unique: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -123,6 +127,20 @@ pub struct WPostType {
     pub public_flag: Option<bool>,
     pub show_ui: Option<bool>,
     pub supports: Vec<WExpr>,
+    pub show_in_rest: Option<bool>,
+    pub rest_base: Option<String>,
+    pub span: Span,
+}
+
+#[derive(Clone, Debug)]
+pub struct WTaxonomy {
+    pub slug: String,
+    pub public: bool,
+    pub post_types: Vec<String>,
+    pub label: Option<String>,
+    pub public_flag: Option<bool>,
+    pub hierarchical: Option<bool>,
+    pub show_ui: Option<bool>,
     pub show_in_rest: Option<bool>,
     pub rest_base: Option<String>,
     pub span: Span,
@@ -181,6 +199,7 @@ pub struct WHook {
     pub name: String,
     pub public: bool,
     pub params: Vec<(String, Ty)>,
+    pub priority: Option<i64>,
     pub body: Vec<WStmt>,
     pub span: Span,
 }
@@ -191,6 +210,7 @@ pub struct WFilter {
     pub public: bool,
     pub params: Vec<(String, Ty)>,
     pub ret: Ty,
+    pub priority: Option<i64>,
     pub body: Vec<WStmt>,
     pub span: Span,
 }
@@ -223,6 +243,27 @@ pub struct WRender {
 }
 
 #[derive(Clone, Debug)]
+pub struct WEdit {
+    pub param: String,
+    pub set_param: Option<String>,
+    pub body: Vec<WStmt>,
+    pub span: Span,
+}
+
+#[derive(Clone, Debug)]
+pub struct WComponent {
+    pub name: String,
+    pub params: Vec<WParam>,
+    pub body: Vec<WStmt>,
+    pub span: Span,
+}
+
+/// Generated PHP/JS function name for a component.
+pub fn component_fn_name(name: &str) -> String {
+    format!("__wpx_component_{}", name)
+}
+
+#[derive(Clone, Debug)]
 pub struct WBlock {
     pub name: String,
     pub public: bool,
@@ -231,6 +272,7 @@ pub struct WBlock {
     pub permission: Option<WPermission>,
     pub attributes: Vec<WAttr>,
     pub render: Option<WRender>,
+    pub edit: Option<WEdit>,
     pub span: Span,
 }
 
@@ -476,6 +518,7 @@ fn reg_kind_str(k: RegistrationKind) -> &'static str {
         RegistrationKind::Hook => "hook",
         RegistrationKind::Filter => "filter",
         RegistrationKind::PostType => "postType",
+        RegistrationKind::Taxonomy => "taxonomy",
         RegistrationKind::AdminPage => "admin_page",
         RegistrationKind::Block => "block",
     }
@@ -539,6 +582,10 @@ fn dump_decl(d: &WDecl, out: &mut String, ind: &str) {
             for s in &p.supports { dump_expr(s, out); out.push(','); }
             out.push_str("])\n");
         }
+        WDecl::Taxonomy(t) => {
+            out.push_str(&format!("{}(taxonomy slug={} pub={} for=[{}] label={} public={:?} hierarchical={:?} show_ui={:?} show_in_rest={:?} rest_base={} span={})\n",
+                ind, t.slug, t.public, t.post_types.join(","), t.label.clone().unwrap_or_default(), t.public_flag, t.hierarchical, t.show_ui, t.show_in_rest, t.rest_base.clone().unwrap_or_default(), span_str(t.span)));
+        }
         WDecl::Endpoint(e) => {
             out.push_str(&format!("{}(endpoint method={} path={} span={} path_params=[{}] permission={} csrf={} paginate={:?}\n", ind, e.method, e.path, span_str(e.span), e.path_params.join(","), permission_str(&e.permission), csrf_str(&e.csrf), e.paginate));
             for p in &e.params {
@@ -588,6 +635,15 @@ fn dump_decl(d: &WDecl, out: &mut String, ind: &str) {
                 for s in &r.body { dump_stmt(s, out, &format!("{}    ", ind)); }
                 out.push_str(&format!("{}  )\n", ind));
             }
+            out.push_str(&format!("{})\n", ind));
+        }
+        WDecl::Component(c) => {
+            out.push_str(&format!("{}(component name={} span={} params=[", ind, c.name, span_str(c.span)));
+            for p in &c.params {
+                out.push_str(&format!("{}:{},", p.name, ty_str(&p.ty)));
+            }
+            out.push_str("]\n");
+            for s in &c.body { dump_stmt(s, out, &format!("{}  ", ind)); }
             out.push_str(&format!("{})\n", ind));
         }
         WDecl::Binding(b) => {
@@ -1018,6 +1074,7 @@ fn validate_decl(d: &WDecl, nn: bool, nt: bool, ntmpl: bool, npers: bool, tname:
         WDecl::PostType(p) => {
             for e in &p.supports { validate_expr(e, nn, nt, ntmpl, npers, tname, errs); }
         }
+        WDecl::Taxonomy(_) => {}
         WDecl::Endpoint(e) => validate_stmts(&e.body, nn, nt, ntmpl, npers, tname, errs),
         WDecl::Hook(h) => validate_stmts(&h.body, nn, nt, ntmpl, npers, tname, errs),
         WDecl::Filter(f) => validate_stmts(&f.body, nn, nt, ntmpl, npers, tname, errs),
@@ -1029,6 +1086,9 @@ fn validate_decl(d: &WDecl, nn: bool, nt: bool, ntmpl: bool, npers: bool, tname:
                 }
             }
             if let Some(t) = &a.content { validate_template(t, nn, nt, ntmpl, npers, tname, errs); }
+        }
+        WDecl::Component(c) => {
+            validate_stmts(&c.body, nn, nt, ntmpl, npers, tname, errs);
         }
         WDecl::Block(b) => {
             if let Some(r) = &b.render { validate_stmts(&r.body, nn, nt, ntmpl, npers, tname, errs); }

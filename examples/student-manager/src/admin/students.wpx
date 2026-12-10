@@ -1,0 +1,19 @@
+import { Student } from "../models/student.wpx"
+import { student_badge } from "../components/student-badge.wpx"
+
+admin_page "student-manager" {
+    title: "Students"
+    permission: capability("edit_posts")
+    menu { label: "Students", position: 26, icon: "dashicons-groups" }
+
+    content {
+        table of Student.all()
+            .order(Student.created_at, Order.desc)
+            .limit(50) as student
+        columns {
+            td { student_badge(student: student, level: "gold") }
+            td { student.email }
+            td { student.status }
+        }
+    }
+}

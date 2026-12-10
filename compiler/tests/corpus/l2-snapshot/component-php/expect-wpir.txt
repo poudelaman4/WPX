@@ -1,0 +1,22 @@
+wpir-dump/v1
+(module package=app file=main.wpx file_id=1
+  (model name=Student pub=false storage=Table table=students post_type= span=f1:180-299
+    (modelfield name=id ty=int primary=true default=- auto=None validate=no)
+    (modelfield name=name ty=string primary=false default=- auto=None validate=no)
+  )
+  (component name=student_badge span=f1:305-455 params=[student:Student,level:string,]
+    (return span=f1:372-449 (template ty=string span=f1:379-449(template (element tag=span attr(class=Attr (lit ty=string span=f1:414-421 value="badge")) (output ctx=Text (field-get ty=string span=f1:425-437 field=name receiver=(ident ty=Student span=f1:425-432 name=student)))))))
+  )
+  (fn name=badge_for pub=false ret=string span=f1:461-543 params=[s:Student,]
+    (return span=f1:504-537 (call ty=string span=f1:511-537 callee=fn:__wpx_component_student_badge (ident ty=Student span=f1:525-526 name=s) (lit ty=string span=f1:528-536 value="silver")))
+  )
+  (admin_page slug=students pub=false title=Students permission=capability(edit_posts) span=f1:549-828
+    (menu label= position=None icon=)
+    (template (table row_var=s source=(query-plan ty=Query<Student,Student> span=f1:684-707 model=Student row_ty=Student limit((lit ty=int span=f1:704-706 value=int(10)))) (element tag=td (output ctx=Raw (call ty=string span=f1:756-769 callee=fn:__wpx_component_student_badge (ident ty=Student span=f1:779-780 name=s) (lit ty=string span=f1:789-795 value="gold"))))))
+  )
+)
+(registrations
+  (group action=admin_menu priority=9
+    (admin_page package=app file=main.wpx decl=3 span=f1:549-828)
+  )
+)

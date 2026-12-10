@@ -1,0 +1,17 @@
+plugin StudentManager {
+    header {
+        name: "Student Manager"
+        slug: "student-manager"
+        version: "0.1.0"
+        requires: php ">=8.3", wordpress ">=6.5"
+        api: version "v1"
+    }
+
+    import "src/models/student.wpx"
+    import "src/endpoints/students.wpx"
+    import "src/admin/students.wpx"
+    import "src/hooks/student-hooks.wpx"
+    import "src/content/catalog.wpx"
+    import "src/blocks/student-card.wpx"
+    import "src/components/student-badge.wpx"
+}

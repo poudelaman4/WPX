@@ -101,9 +101,10 @@ Layout (05 §3.5, normative here): `dist/<slug>/` containing `<slug>.php` (boots
 |---|---|
 | REST routes (`endpoint`) | `rest_api_init` |
 | Post types (`postType`) | `init`, priority **9** |
+| Taxonomies (`taxonomy`, D-172) | `init`, priority **9** (same callback, registered after post types) |
 | Blocks (`block`) | `init`, priority **9** (same callback as post types, post types registered first) |
 | Admin pages (`admin_page`) | `admin_menu`, priority **9** |
-| WPX `hook` / `filter` declarations | registered at plugin load (the `add_action`/`add_filter` calls themselves), priority 10, declared arity |
+| WPX `hook` / `filter` declarations | registered at plugin load (the `add_action`/`add_filter` calls themselves), priority 10 (or a declared leading `priority:` line, D-171), declared arity |
 | Activation / uninstall | `register_activation_hook` / `register_uninstall_hook` |
 
 Priority 9 on `init`/`admin_menu` ensures WPX's generated registrations run before the conventional user-code priority 10, so a theme/plugin filter attached at 10 sees them. (3.2 §4.3's "at load" is the semantic *side-effect* order; this table is the mechanical mapping — recorded as erratum 3.2 Appendix B.)
@@ -254,7 +255,7 @@ For each `storage: table` model in the build graph (3.2 §4.4), activation runs 
 
 **Nullability (D-164).** A field declared `T?` emits the same column type **without `NOT NULL`** (`int?` → `bigint(20) NULL`, `string?` → `longtext NULL`, …); the primary key is always `NOT NULL`. This is what makes `IS NULL`/`IS NOT NULL` predicates meaningful and lets a nullable field be omitted from `create` (3.3 §11.3). `$wpdb` binds a PHP `null` to SQL `NULL`.
 
-**Indexability limitation.** v0.1 declares **no secondary indexes**; only the primary key is indexed. `string` maps to `longtext`, which MySQL cannot index without a prefix length, so a `WHERE string_field = …` is a table scan. This is documented (not hidden); index declaration is deferred to Phase 6.4 (§16).
+**Indexability limitation.** The base spec declares **no secondary indexes**; only the primary key is indexed. `string` maps to `longtext`, which MySQL cannot index without a prefix length, so a `WHERE string_field = …` is a table scan. **Amended by the Phase 6 addendum (D-173):** single-column `index`/`unique` field options declare secondary indexes (LONGTEXT fields use a 191-char prefix; `unique` on `string`/`email`, either flag on `post_meta`, and either flag on a `primary` field are E-WPX270).
 
 **`post_meta` models** create no table: rows are posts of the linked `postType` with fields as meta (keys = field names).
 
@@ -295,7 +296,8 @@ All writes first re-check field `validate` constraints (3.4 §10): failure ⇒ `
 ## 12. Hooks, Filters, Post Types (D-128, D-165, D-166)
 
 - `postType "slug" { … }` ⇒ `register_post_type('slug', [ 'label' …, 'public' …, 'show_ui' …, 'supports' …, 'show_in_rest' …, 'rest_base' … ])` with only the declared entries, attached to `init` priority 9 (§3).
-- `hook name(args)` ⇒ `add_action('<name>', <wrapper>, 10, <declared arity>)`. The wrapper asserts the declared parameter types and then calls the generated body. **A type mismatch is non-fatal (D-166):** the wrapper catches `\TypeError` (and any `\Error`), logs it (`error_log`), and **skips the action body** — a bad third-party argument cannot take down the site. This is the policy 3.2 §11.2 delegates here; it replaces the earlier "by design a `TypeError`" wording.
+- `taxonomy "slug" { for: ["<post-type>", …], … }` ⇒ `register_taxonomy('slug', [<post-types>], [ <declared entries only> ])`, attached to `init` priority 9 after post types (§3; D-172). Targets may be external post types; there is no typed term API.
+- `hook name(args)` ⇒ `add_action('<name>', <wrapper>, 10, <declared arity>)`. A leading `priority: INT` body line (D-171) replaces `10`; a `priority:` after any statement is a parse error (E-WPX100). Accepted-args stay the declared arity. The wrapper asserts the declared parameter types and then calls the generated body. **A type mismatch is non-fatal (D-166):** the wrapper catches `\TypeError` (and any `\Error`), logs it (`error_log`), and **skips the action body** — a bad third-party argument cannot take down the site. This is the policy 3.2 §11.2 delegates here; it replaces the earlier "by design a `TypeError`" wording.
 - `filter name(args): T` ⇒ `add_filter('<name>', <wrapper>, 10, <arity>)`; the callback returns the body value (every path, E-WPX225) as the filtered value. **A type mismatch is non-fatal (D-166):** the wrapper catches `\TypeError`/`\Error`, logs it, and **returns the filter's first argument unchanged** (the value passes through), preserving the filter-chain contract. No thrown error escapes.
 - `postType`, `block`, and `admin_page` registrations attach to their WordPress actions per §3, not to plugin-load direct calls; within each action the import/declaration order is preserved.
 

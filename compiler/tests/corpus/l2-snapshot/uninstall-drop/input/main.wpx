@@ -1,0 +1,28 @@
+plugin Demo {
+    header {
+        name: "Demo"
+        slug: "demo"
+        version: "0.1.0"
+        requires: php ">=8.3", wordpress ">=6.5"
+        api: version "v1"
+        drop_on_uninstall: true
+    }
+
+    postType "note" {
+        label: "Notes"
+        public: true
+    }
+
+    model Item {
+        storage: table
+        table: "items"
+        id: int { primary }
+        name: string
+    }
+
+    model Note {
+        storage: post_meta
+        post_type: "note"
+        body: string
+    }
+}

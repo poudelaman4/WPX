@@ -1,0 +1,7 @@
+pub fn default_status(): string {
+    return "active"
+}
+
+pub fn is_active(status: string): bool {
+    return status == default_status()
+}

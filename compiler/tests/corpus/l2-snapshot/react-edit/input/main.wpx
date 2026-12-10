@@ -1,0 +1,45 @@
+plugin Demo {
+    header {
+        name: "Demo"
+        slug: "demo"
+        version: "0.1.0"
+        requires: php ">=8.3", wordpress ">=6.5"
+        api: version "v1"
+    }
+
+    fn label_for(label: string): string {
+        let upper = label
+        let i = 0
+        while i < 2 {
+            upper = upper + "!"
+            i = i + 1
+        }
+        return upper
+    }
+
+    block "demo/counter" {
+        permission: public
+        title: "Counter"
+        attributes {
+            label: string = "Count"
+        }
+
+        render(attributes) {
+            return template {
+                span { attributes.label }
+            }
+        }
+
+        edit(attributes) {
+            let count = use_state(0)
+            let shown = label_for(attributes.label)
+            return template {
+                div {
+                    span { count.value }
+                    button(on_click: count.set(count.value + 1)) { "+" }
+                    span { shown }
+                }
+            }
+        }
+    }
+}

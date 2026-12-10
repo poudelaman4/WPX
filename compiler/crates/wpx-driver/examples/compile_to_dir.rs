@@ -16,9 +16,11 @@ fn main() {
     let fname = Path::new(src_path).file_name().unwrap().to_string_lossy().to_string();
     let pkgs = vec![PackageInput {
         id: "app".to_string(),
+        slug: "app".to_string(),
         kind: PackageKind::App,
         entry: fname.clone(),
         files: vec![SourceFile { path: fname, source: source.clone() }],
+        strict_capabilities: false,
     }];
     let outcome = compile("app", &pkgs);
     for d in &outcome.diagnostics {

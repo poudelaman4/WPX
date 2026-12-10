@@ -1,0 +1,28 @@
+plugin Demo {
+    header {
+        name: "Demo"
+        slug: "demo"
+        version: "0.1.0"
+        requires: php ">=8.3", wordpress ">=6.5"
+        api: version "v1"
+    }
+
+    fn clean_text(x: string): string {
+        return escape.html(x)
+    }
+
+    fn clean_url(x: string): string {
+        return escape.url(x)
+    }
+
+    fn clean_post(x: string): string {
+        return escape.html_post(x)
+    }
+
+    fn render_card(title: string, url: string): string {
+        let safe_title = escape.html(title)
+        return template {
+            div(title: safe_title) { safe_title }
+        }
+    }
+}

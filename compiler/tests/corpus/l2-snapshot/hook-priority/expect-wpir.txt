@@ -1,0 +1,19 @@
+wpir-dump/v1
+(module package=app file=main.wpx file_id=1
+  (hook name=init pub=false span=f1:180-244 params=[]
+    (expr-stmt (call ty=unknown span=f1:220-238 callee=native:error_log:unverified (lit ty=string span=f1:230-237 value="early")))
+  )
+  (hook name=save_post pub=false span=f1:250-333 params=[post_id:int,]
+    (expr-stmt (call ty=unknown span=f1:309-327 callee=native:error_log:unverified (lit ty=string span=f1:319-326 value="saved")))
+  )
+  (filter name=the_title pub=false ret=string span=f1:339-442 params=[title:string,post_id:int,]
+    (return span=f1:424-436 (ident ty=string span=f1:431-436 name=title))
+  )
+)
+(registrations
+  (group action=load priority=0
+    (hook package=app file=main.wpx decl=0 span=f1:180-244)
+    (hook package=app file=main.wpx decl=1 span=f1:250-333)
+    (filter package=app file=main.wpx decl=2 span=f1:339-442)
+  )
+)

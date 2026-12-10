@@ -1,0 +1,11 @@
+wpir-dump/v1
+(module package=app file=main.wpx file_id=1
+  (postType name=book pub=false label=Books public=Some(true) show_ui=None show_in_rest=None rest_base= span=f1:180-247 supports=[])
+  (taxonomy slug=genre pub=false for=[book,post] label=Genres public=Some(true) hierarchical=Some(true) show_ui=None show_in_rest=Some(true) rest_base=genres span=f1:253-434)
+)
+(registrations
+  (group action=init priority=9
+    (postType package=app file=main.wpx decl=0 span=f1:180-247)
+    (taxonomy package=app file=main.wpx decl=1 span=f1:253-434)
+  )
+)

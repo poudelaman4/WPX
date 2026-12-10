@@ -1,0 +1,60 @@
+import { Student } from "../models/student.wpx"
+import { default_status } from "acme/student-core"
+
+endpoint GET "/students" {
+    permission: capability("edit_posts")
+    paginate: default 20, max 100
+    return Student.where(Student.status == default_status())
+        .select(Student.id, Student.name, Student.email, Student.status)
+        .order(Student.created_at, Order.desc)
+        .page(page, per_page)
+}
+
+endpoint GET "/students/{id}" {
+    permission: capability("edit_posts")
+    let student_id = int(id)
+    if student_id == null {
+        return failure("invalid_id", "Student id must be an integer.")
+    }
+    return Student.find_or_fail(student_id)?
+}
+
+endpoint POST "/students" {
+    permission: capability("edit_posts")
+    csrf: core
+    sanitize {
+        name: trim.strip_tags
+        email: lower.trim
+    }
+    validate {
+        name: required string(2, 100)
+        email: required email
+    }
+    return Student.create(validated())
+}
+
+endpoint PATCH "/students/{id}" {
+    permission: capability("edit_posts")
+    csrf: core
+    params: { status: string? }
+    let student_id = int(id)
+    if student_id == null {
+        return failure("not_found", "No such student.")
+    }
+    let student = Student.find_or_fail(student_id)?
+    if status != null {
+        student.status = status
+    }
+    student.save()?
+    return student
+}
+
+endpoint DELETE "/students/{id}" {
+    permission: capability("edit_posts")
+    csrf: core
+    let student_id = int(id)
+    if student_id == null {
+        return failure("not_found", "No such student.")
+    }
+    return { deleted: student_id }
+}

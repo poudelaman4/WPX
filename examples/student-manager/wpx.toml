@@ -1,0 +1,27 @@
+# Student Manager — the Phase 6 reference project (built entirely in WPX).
+#
+# Layout is conventional, not mandatory: only `entry` must exist. Directories
+# under `src/` mirror the domain, and `libs/student-core` is a WPX library.
+
+[package]
+kind = "app"
+name = "Student Manager"
+slug = "student-manager"
+version = "0.1.0"
+entry = "plugin.wpx"
+
+# Runtime plugin gates (generated as Requires Plugins: + activation/load
+# checks, 05 §3.6). Uncomment to make WooCommerce a hard requirement:
+# [requires.plugins]
+# woocommerce = ">=8.5"
+
+[dependencies]
+"acme/student-core" = { path = "libs/student-core" }
+
+[build]
+output = "dist"
+
+[assets]
+styles = [
+    { handle = "student-manager", file = "assets/site.css", context = "frontend" },
+]

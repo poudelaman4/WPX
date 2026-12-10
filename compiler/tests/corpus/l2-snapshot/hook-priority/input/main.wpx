@@ -1,0 +1,24 @@
+plugin Demo {
+    header {
+        name: "Demo"
+        slug: "demo"
+        version: "0.1.0"
+        requires: php ">=8.3", wordpress ">=6.5"
+        api: version "v1"
+    }
+
+    hook init {
+        priority: 1
+        error_log("early")
+    }
+
+    hook save_post(post_id: int) {
+        priority: 5
+        error_log("saved")
+    }
+
+    filter the_title(title: string, post_id: int): string {
+        priority: 20
+        return title
+    }
+}

@@ -1,0 +1,36 @@
+plugin Demo {
+    header {
+        name: "Demo"
+        slug: "demo"
+        version: "0.1.0"
+        requires: php ">=8.3", wordpress ">=6.5"
+        api: version "v1"
+    }
+
+    block "demo/profile" {
+        permission: public
+        title: "Profile"
+        attributes {
+            heading: string = ""
+            active: bool = true
+        }
+
+        render(attributes) {
+            return template {
+                div { h2 { attributes.heading } }
+            }
+        }
+
+        edit(attributes, set_attributes) {
+            return template {
+                div {
+                    h2 { attributes.heading }
+                    inspector_controls {
+                        text_control(label: "Heading", value: attributes.heading, on_change: set_attributes("heading", attributes.heading))
+                        toggle_control(label: "Active", value: attributes.active, on_change: set_attributes("active", !attributes.active))
+                    }
+                }
+            }
+        }
+    }
+}

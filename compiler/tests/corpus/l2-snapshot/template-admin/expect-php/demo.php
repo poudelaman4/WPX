@@ -13,16 +13,17 @@ require_once __DIR__ . '/wpx/vendor/Util.php';
 require_once __DIR__ . '/wpx/vendor/Query.php';
 require_once __DIR__ . '/src/Demo/main.php';
 
-function __wpx_demo_requirements_met(): bool
+function __wpx_demo_requirement_missing(): string
 {
-    return true;
+    return '';
 }
 
 function __wpx_demo_load_registrations(): void
 {
-    if (!__wpx_demo_requirements_met()) {
-        \add_action('admin_notices', static function (): void {
-            echo '<div class="notice notice-warning"><p>A required WPX plugin is missing.</p></div>';
+    $missing = __wpx_demo_requirement_missing();
+    if ($missing !== '') {
+        \add_action('admin_notices', static function () use ($missing): void {
+            echo '<div class="notice notice-warning"><p>' . \esc_html($missing) . '</p></div>';
         });
         return;
     }
@@ -50,6 +51,11 @@ function __wpx_demo_register_admin(): void
 
 function __wpx_demo_activate(): void
 {
+    $missing = __wpx_demo_requirement_missing();
+    if ($missing !== '') {
+        \deactivate_plugins(\plugin_basename(__FILE__));
+        \wp_die(\esc_html($missing), 'Plugin activation failed', ['back_link' => true]);
+    }
     if (\is_multisite()) {
         \wp_die('WPX v0.1 does not support multisite.');
     }
@@ -64,4 +70,11 @@ function __wpx_demo_dbdelta(): void
     }
     $sqlStudent = "CREATE TABLE IF NOT EXISTS {$wpdb->prefix}students (`id` bigint(20) unsigned NOT NULL AUTO_INCREMENT, `name` longtext NOT NULL, `email` longtext NOT NULL, `status` longtext NOT NULL, `balance` decimal(20,6) NOT NULL, `bio_html` longtext NOT NULL, `created_at` datetime NOT NULL, PRIMARY KEY (`id`)) " . $wpdb->get_charset_collate();
     dbDelta($sqlStudent);
+}
+
+\register_uninstall_hook(__FILE__, '__wpx_demo_uninstall');
+
+function __wpx_demo_uninstall(): void
+{
+    // wpx: drop_on_uninstall is false; tables are retained.
 }

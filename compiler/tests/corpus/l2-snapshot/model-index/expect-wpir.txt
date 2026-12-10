@@ -1,0 +1,11 @@
+wpir-dump/v1
+(module package=app file=main.wpx file_id=1
+  (model name=Student pub=false storage=Table table=students post_type= span=f1:180-370
+    (modelfield name=id ty=int primary=true default=- auto=None validate=no)
+    (modelfield name=email ty=string primary=false default=- auto=None validate=no)
+    (modelfield name=score ty=int primary=false default=- auto=None validate=no)
+    (modelfield name=serial ty=int primary=false default=- auto=None validate=no)
+  )
+)
+(registrations
+)

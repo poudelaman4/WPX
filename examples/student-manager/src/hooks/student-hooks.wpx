@@ -1,0 +1,15 @@
+hook save_post(post_id: int) {
+    priority: 5
+    if get_post_type(post_id) == "post" {
+        error_log("Student Manager observed a post save")
+    }
+}
+
+filter the_title(title: string, post_id: int): string {
+    priority: 20
+    if get_post_type(post_id) != "page" {
+        return title
+    }
+    return title
+}
+

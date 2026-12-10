@@ -51,9 +51,11 @@ fn load_inputs(case: &Path) -> Vec<SourceFile> {
 fn pkgs_for(case: &Path) -> Vec<PackageInput> {
     vec![PackageInput {
         id: "app".to_string(),
+        slug: "app".to_string(),
         kind: PackageKind::App,
         entry: "main.wpx".to_string(),
         files: load_inputs(case),
+        strict_capabilities: false,
     }]
 }
 
@@ -212,6 +214,45 @@ fn corpus_l2_snapshots() {
                     }
                     None => failures.push(format!("{}: expected php file {} not generated", name, rel)),
                 }
+            }
+        }
+        // JS goldens (Phase 8.1): same pattern under expect-js/.
+        let js_dir = case.join("expect-js");
+        match wpx_gen_js::generate_js(&prog1, "demo", "v1") {
+            Ok(js_files) => {
+                if bless {
+                    for f in &js_files {
+                        let dest = js_dir.join(&f.path);
+                        if let Some(parent) = dest.parent() {
+                            let _ = fs::create_dir_all(parent);
+                        }
+                        let _ = fs::write(&dest, &f.contents);
+                    }
+                } else if js_dir.is_dir() {
+                    let mut expected_files: Vec<(String, PathBuf)> = Vec::new();
+                    walk_files(&js_dir, &js_dir, &mut expected_files);
+                    for (rel, path) in &expected_files {
+                        let expected = fs::read_to_string(path).unwrap_or_default();
+                        match js_files.iter().find(|f| &f.path == rel) {
+                            Some(got) => {
+                                if got.contents != expected {
+                                    failures.push(format!("{}: generated {} mismatch (rerun with WPX_BLESS=1 after reviewing)", name, rel));
+                                }
+                            }
+                            None => failures.push(format!("{}: expected js file {} not generated", name, rel)),
+                        }
+                    }
+                    for f in &js_files {
+                        if !expected_files.iter().any(|(r, _)| r == &f.path) {
+                            failures.push(format!("{}: unexpected js file {} generated (no golden)", name, f.path));
+                        }
+                    }
+                } else if !js_files.is_empty() {
+                    failures.push(format!("{}: generated JS files but no expect-js/ golden exists", name));
+                }
+            }
+            Err(e) => {
+                failures.push(format!("{}: JS generation failed: {}", name, e));
             }
         }
     }

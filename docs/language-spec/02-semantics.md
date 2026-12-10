@@ -641,7 +641,7 @@ Rules:
 ### 11.1 Registration and arity
 
 - `hook name(params) { … }` registers a WordPress **action** (`add_action`); `filter name(params): T { … }` registers a **filter** (`add_filter`) (03 §4.4).
-- Registration happens at load in import order (§4.3). The v0.1 generated call uses priority `10` and `accepted_args = number of declared params`; configurable priority/accepted-args are deferred to Phase 6.2 (03 §4.4).
+- Registration happens at load in import order (§4.3). The v0.1 generated call uses priority `10` and `accepted_args = number of declared params`; configurable priority/accepted-args are deferred to Phase 6.2 (03 §4.4); the Phase 6 addendum D-171 (07 doc) adds an optional leading `priority: INT` line (default 10), accepted-args remain declared arity.
 - `hook init { … }` (no params) is legal (3.1 §5.5); arity is 0/1 as WordPress expects for that hook.
 
 ### 11.2 Parameters

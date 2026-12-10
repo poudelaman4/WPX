@@ -30,6 +30,7 @@ pub fn lower_project(project: &ResolvedProject, types: &HashMap<Span, Ty>) -> Wp
         models: HashMap::new(),
         classes: HashSet::new(),
         fns: HashSet::new(),
+        components: HashMap::new(),
         visible: HashSet::new(),
         result_context: false,
     };
@@ -61,6 +62,7 @@ fn unit_file_id(unit: &CompilationUnit) -> u32 {
 fn group_registrations(project: &ResolvedProject) -> Vec<WpGroup> {
     let mut rest: Vec<RegRef> = Vec::new();
     let mut post_types: Vec<RegRef> = Vec::new();
+    let mut taxonomies: Vec<RegRef> = Vec::new();
     let mut blocks: Vec<RegRef> = Vec::new();
     let mut admin: Vec<RegRef> = Vec::new();
     let mut load: Vec<RegRef> = Vec::new();
@@ -69,12 +71,14 @@ fn group_registrations(project: &ResolvedProject) -> Vec<WpGroup> {
         match r.kind {
             RegistrationKind::Endpoint => rest.push(item),
             RegistrationKind::PostType => post_types.push(item),
+            RegistrationKind::Taxonomy => taxonomies.push(item),
             RegistrationKind::Block => blocks.push(item),
             RegistrationKind::AdminPage => admin.push(item),
             RegistrationKind::Hook | RegistrationKind::Filter => load.push(item),
         }
     }
     let mut init: Vec<RegRef> = post_types;
+    init.extend(taxonomies);
     init.extend(blocks);
     let mut groups: Vec<WpGroup> = Vec::new();
     if !rest.is_empty() {
@@ -106,6 +110,8 @@ struct Lowerer<'a> {
     models: HashMap<String, ModelL>,
     classes: HashSet<String>,
     fns: HashSet<String>,
+    /// 8.4 components: name -> ordered prop names.
+    components: HashMap<String, Vec<String>>,
     visible: HashSet<String>,
     result_context: bool,
 }
@@ -131,6 +137,12 @@ impl<'a> Lowerer<'a> {
                     }
                     TopDecl::Fn(fd) => {
                         self.fns.insert(fd.name.name.clone());
+                    }
+                    TopDecl::Component(cd) => {
+                        self.components.insert(
+                            cd.name.name.clone(),
+                            cd.params.iter().map(|p| p.name.name.clone()).collect(),
+                        );
                     }
                     _ => {}
                 }
@@ -179,6 +191,14 @@ impl<'a> Lowerer<'a> {
                 WDecl::Binding(WBinding { name: b.name.name.clone(), public: b.public, is_const: b.is_const, ty, value, span: b.span })
             }
             TopDecl::Fn(f) => WDecl::Fn(self.lower_fn(f)),
+            TopDecl::Component(c) => {
+                let params: Vec<WParam> = c.params.iter().map(|p| WParam { name: p.name.name.clone(), ty: self.conv(&p.ty), default: None }).collect();
+                let saved = self.result_context;
+                self.result_context = false;
+                let body = self.lower_body(&c.body, false);
+                self.result_context = saved;
+                WDecl::Component(WComponent { name: c.name.name.clone(), params, body, span: c.span })
+            }
             TopDecl::Class(c) => {
                 let mut fields: Vec<WField> = Vec::new();
                 for m in &c.members {
@@ -214,6 +234,8 @@ impl<'a> Lowerer<'a> {
                                 default: fd.options.default.as_ref().map(litval_of),
                                 auto: fd.options.auto,
                                 validate: fd.options.validate.clone(),
+                                index: fd.options.index,
+                                unique: fd.options.unique,
                             });
                         }
                         ModelMember::Fn(_) => {}
@@ -244,17 +266,38 @@ impl<'a> Lowerer<'a> {
                 }
                 WDecl::PostType(WPostType { name: p.name.clone(), public: p.public, label, public_flag, show_ui, supports, show_in_rest, rest_base, span: p.span })
             }
+            TopDecl::Taxonomy(t) => {
+                let mut post_types = Vec::new();
+                let mut label = None;
+                let mut public_flag = None;
+                let mut hierarchical = None;
+                let mut show_ui = None;
+                let mut show_in_rest = None;
+                let mut rest_base = None;
+                for e in &t.entries {
+                    match e {
+                        TaxonomyEntry::For { post_types: pts, .. } => post_types = pts.clone(),
+                        TaxonomyEntry::Label { value, .. } => label = Some(value.clone()),
+                        TaxonomyEntry::Public { value, .. } => public_flag = Some(*value),
+                        TaxonomyEntry::Hierarchical { value, .. } => hierarchical = Some(*value),
+                        TaxonomyEntry::ShowUi { value, .. } => show_ui = Some(*value),
+                        TaxonomyEntry::ShowInRest { value, .. } => show_in_rest = Some(*value),
+                        TaxonomyEntry::RestBase { value, .. } => rest_base = Some(value.clone()),
+                    }
+                }
+                WDecl::Taxonomy(WTaxonomy { slug: t.slug.clone(), public: t.public, post_types, label, public_flag, hierarchical, show_ui, show_in_rest, rest_base, span: t.span })
+            }
             TopDecl::Endpoint(e) => WDecl::Endpoint(self.lower_endpoint(e)),
             TopDecl::Hook(h) => {
                 let params: Vec<(String, Ty)> = h.params.iter().map(|p| (p.name.name.clone(), self.conv(&p.ty))).collect();
                 let body = self.lower_body(&h.body, false);
-                WDecl::Hook(WHook { name: h.name.name.clone(), public: h.public, params, body, span: h.span })
+                WDecl::Hook(WHook { name: h.name.name.clone(), public: h.public, params, priority: h.priority, body, span: h.span })
             }
             TopDecl::Filter(f) => {
                 let params: Vec<(String, Ty)> = f.params.iter().map(|p| (p.name.name.clone(), self.conv(&p.ty))).collect();
                 let ret = self.conv(&f.return_type);
                 let body = self.lower_body(&f.body, matches!(ret, Ty::Result(_)));
-                WDecl::Filter(WFilter { name: f.name.name.clone(), public: f.public, params, ret, body, span: f.span })
+                WDecl::Filter(WFilter { name: f.name.name.clone(), public: f.public, params, ret, priority: f.priority, body, span: f.span })
             }
             TopDecl::AdminPage(a) => {
                 let mut title = None;
@@ -289,6 +332,7 @@ impl<'a> Lowerer<'a> {
                 let mut permission = None;
                 let mut attributes: Vec<WAttr> = Vec::new();
                 let mut render: Option<WRender> = None;
+                let mut edit: Option<WEdit> = None;
                 for item in &b.items {
                     match item {
                         BlockItem::Title { value, .. } => title = Some(value.clone()),
@@ -306,9 +350,21 @@ impl<'a> Lowerer<'a> {
                             self.result_context = saved;
                             render = Some(WRender { param: attributes_param.name.clone(), body: wbody, span: *span });
                         }
+                        BlockItem::Edit { attributes_param, set_attributes_param, body, span } => {
+                            let saved = self.result_context;
+                            self.result_context = false;
+                            let wbody: Vec<WStmt> = body.statements.iter().map(|s| self.lower_stmt(s)).collect();
+                            self.result_context = saved;
+                            edit = Some(WEdit {
+                                param: attributes_param.name.clone(),
+                                set_param: set_attributes_param.as_ref().map(|p| p.name.clone()),
+                                body: wbody,
+                                span: *span,
+                            });
+                        }
                     }
                 }
-                WDecl::Block(WBlock { name: b.name.clone(), public: b.public, title, category, permission, attributes, render, span: b.span })
+                WDecl::Block(WBlock { name: b.name.clone(), public: b.public, title, category, permission, attributes, render, edit, span: b.span })
             }
         }
     }
@@ -682,6 +738,10 @@ impl<'a> Lowerer<'a> {
                 WExprKind::Failure { code: Box::new(code), message: Box::new(msg) }
             }
             "validated" => WExprKind::Validated,
+            "use_state" => {
+                let a = args.first().map(|a| self.lower_expr(a)).unwrap_or_else(|| self.dummy_null(span));
+                WExprKind::Call { callee: Callee::Native { symbol: "__wpx_useState".to_string(), adapter: None }, args: vec![a] }
+            }
             "input" => {
                 let sp = args.first().map(|a| a.span()).unwrap_or(span);
                 let a = match args.first() { Some(x) => self.lower_expr(x), None => self.dummy_null(sp) };
@@ -689,7 +749,9 @@ impl<'a> Lowerer<'a> {
             }
             _ => {
                 let lowered: Vec<WExpr> = args.iter().map(|a| self.lower_expr(a)).collect();
-                if self.fns.contains(name) {
+                if self.components.contains_key(name) {
+                    WExprKind::Call { callee: Callee::UserFn(component_fn_name(name)), args: lowered }
+                } else if self.fns.contains(name) {
                     WExprKind::Call { callee: Callee::UserFn(name.to_string()), args: lowered }
                 } else if self.classes.contains(name) {
                     WExprKind::Call { callee: Callee::Constructor(name.to_string()), args: lowered }
@@ -701,6 +763,23 @@ impl<'a> Lowerer<'a> {
     }
 
     fn lower_member_call(&mut self, whole: &Expr, recv: &Expr, method: &Ident, args: &[Expr]) -> WExprKind {
+        // 3.4 §8.2 escape.* wrappers on an undeclared `escape` receiver.
+        if let Expr::Ident(rid) = recv {
+            if rid.name == "escape" && !self.models.contains_key("escape") {
+                let symbol = match method.name.as_str() {
+                    "html" => Some("esc_html"),
+                    "url" => Some("esc_url"),
+                    "html_post" => Some("wp_kses_post"),
+                    _ => None,
+                };
+                if let Some(symbol) = symbol {
+                    let recv_ty = self.types.get(&recv.span()).cloned().unwrap_or(Ty::Unknown);
+                    if recv_ty.is_unknown() {
+                        return WExprKind::Call { callee: Callee::Native { symbol: symbol.to_string(), adapter: None }, args: args.iter().map(|a| self.lower_expr(a)).collect() };
+                    }
+                }
+            }
+        }
         if let Some(plan) = self.try_query_plan(whole) {
             return WExprKind::QueryPlan(plan);
         }
@@ -927,6 +1006,45 @@ impl<'a> Lowerer<'a> {
                     }
                 }
                 TemplateItem::Element { name, args, body, .. } => {
+                    if let Some(prop_names) = self.components.get(&name.name).cloned() {
+                        // 8.4 component invocation: call the generated component fn.
+                        let mut by_name: HashMap<String, WExpr> = HashMap::new();
+                        match args {
+                            ElementArgs::Attrs(list) => {
+                                for a in list {
+                                    by_name.insert(a.name.clone(), self.lower_expr(&a.value));
+                                }
+                            }
+                            ElementArgs::Expr(ex) => {
+                                if prop_names.len() == 1 {
+                                    by_name.insert(prop_names[0].clone(), self.lower_expr(ex));
+                                }
+                            }
+                            ElementArgs::None => {}
+                        }
+                        let call_args: Vec<WExpr> = prop_names
+                            .iter()
+                            .map(|pn| by_name.remove(pn).unwrap_or_else(|| WExpr {
+                                kind: WExprKind::Lit(LitVal::Null),
+                                ty: Ty::Unknown,
+                                span: name.span,
+                                scale: None,
+                            }))
+                            .collect();
+                        out.push(WTemplateItem::Output {
+                            expr: WExpr {
+                                kind: WExprKind::Call {
+                                    callee: Callee::UserFn(component_fn_name(&name.name)),
+                                    args: call_args,
+                                },
+                                ty: Ty::Str,
+                                span: name.span,
+                                scale: None,
+                            },
+                            context: OutCtx::Raw,
+                        });
+                        continue;
+                    }
                     if name.name == "raw" {
                         if let ElementArgs::Expr(ex) = args {
                             out.push(WTemplateItem::Output { expr: self.lower_expr(ex), context: OutCtx::Raw });
@@ -988,7 +1106,7 @@ fn record_key_string(k: &RecordKey) -> String {
 
 fn attr_ctx(name: &str) -> OutCtx {
     match name {
-        "href" | "src" | "action" => OutCtx::UrlAttr,
+        "href" | "src" | "action" | "cite" | "poster" | "formaction" => OutCtx::UrlAttr,
         _ => OutCtx::Attr,
     }
 }

@@ -1,0 +1,39 @@
+wpir-dump/v1
+(module package=app file=main.wpx file_id=1
+  (model name=Student pub=false storage=Table table=students post_type= span=f1:180-438
+    (modelfield name=id ty=int primary=true default=- auto=None validate=no)
+    (modelfield name=name ty=string primary=false default=- auto=None validate=no)
+    (modelfield name=email ty=email primary=false default=- auto=None validate=no)
+    (modelfield name=balance ty=decimal(scale=2) primary=false default="0" auto=None validate=no)
+    (modelfield name=nickname ty=string? primary=false default=- auto=None validate=no)
+    (modelfield name=created_at ty=datetime primary=false default=- auto=Some(Now) validate=no)
+  )
+  (endpoint method=GET path=/students/{id} span=f1:444-680 path_params=[id] permission=capability(edit_posts) csrf=none paginate=None
+    (boundary EndpointOut)
+    (let name=sid ty=int? span=f1:529-546 (convert ty=int? span=f1:539-546 kind=Int fallible=true arg=(ident ty=string span=f1:543-545 name=id)))
+    (if span=f1:555-641 cond=(binop ty=bool span=f1:558-569 op=== (ident ty=int? span=f1:558-561 name=sid) (lit ty=null span=f1:565-569 value=null))
+      (return span=f1:584-631 (failure ty=Result<unknown> span=f1:591-631 (lit ty=string span=f1:599-610 value="not_found") (lit ty=string span=f1:612-630 value="No such student.")))
+    )
+    (return span=f1:650-674 (persistence ty=Student? span=f1:657-674 op=find model=Student id=(ident ty=int span=f1:670-673 name=sid)))
+  )
+  (endpoint method=POST path=/students span=f1:686-1067 path_params=[] permission=capability(edit_posts) csrf=core() paginate=None
+    (param name=source ty=string default="web")
+    (sanitize field=name stages=[trim.strip_tags] span=f1:852-873)
+    (sanitize field=email stages=[lower.trim] span=f1:886-903)
+    (validate field=name constraint=required string(2) span=f1:945-974)
+    (validate field=email constraint=required email span=f1:987-1008)
+    (boundary EndpointOut)
+    (return span=f1:1027-1061 (persistence ty=Result<Student> span=f1:1034-1061 op=create model=Student record=(validated ty={name:string,email:email} span=f1:1049-1060) fill=[default(balance="0"),null(nickname),auto-now(created_at),]))
+  )
+  (endpoint method=DELETE path=/students/{id} span=f1:1073-1190 path_params=[id] permission=public csrf=core() paginate=None
+    (boundary EndpointOut)
+    (return span=f1:1162-1184 (record ty={deleted:string} span=f1:1169-1184 deleted=(ident ty=string span=f1:1180-1182 name=id)))
+  )
+)
+(registrations
+  (group action=rest_api_init priority=0
+    (endpoint package=app file=main.wpx decl=1 span=f1:444-680)
+    (endpoint package=app file=main.wpx decl=2 span=f1:686-1067)
+    (endpoint package=app file=main.wpx decl=3 span=f1:1073-1190)
+  )
+)

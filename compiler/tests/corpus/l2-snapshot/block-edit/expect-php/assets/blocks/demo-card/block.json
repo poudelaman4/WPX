@@ -1,0 +1,12 @@
+{
+  "apiVersion": 3,
+  "name": "demo/card",
+  "title": "Card",
+  "category": "widgets",
+  "attributes": {
+    "heading": { "type": "string", "default": "" },
+    "url": { "type": "string", "default": "" }
+  },
+  "editorScript": "file:./demo-card.js",
+  "textdomain": "demo"
+}

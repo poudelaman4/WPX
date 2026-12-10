@@ -1,0 +1,9 @@
+[package]
+kind = "library"
+name = "Student Core"
+slug = "student-core"
+version = "0.1.0"
+entry = "core.wpx"
+
+[build]
+output = "dist"

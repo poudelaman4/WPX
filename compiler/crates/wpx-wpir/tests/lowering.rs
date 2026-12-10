@@ -32,9 +32,11 @@ model Student {
 fn lower_main(main: String) -> (WpirProgram, String) {
     let pkgs = vec![PackageInput {
         id: "app".to_string(),
+        slug: "app".to_string(),
         kind: PackageKind::App,
         entry: "main.wpx".to_string(),
         files: vec![SourceFile { path: "main.wpx".to_string(), source: main }],
+        strict_capabilities: false,
     }];
     let (resolved, types) = check_project_typed("app", &pkgs).expect("checked ok");
     let prog = lower_project(&resolved, &types);

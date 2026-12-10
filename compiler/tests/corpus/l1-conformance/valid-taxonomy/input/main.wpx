@@ -1,0 +1,26 @@
+plugin Demo {
+    header {
+        name: "Demo"
+        slug: "demo"
+        version: "0.1.0"
+        requires: php ">=8.3", wordpress ">=6.5"
+        api: version "v1"
+    }
+
+    postType "book" {
+        label: "Books"
+        public: true
+        show_in_rest: true
+        rest_base: "books"
+    }
+
+    taxonomy "genre" {
+        for: ["book", "post"]
+        label: "Genres"
+        public: true
+        hierarchical: true
+        show_ui: true
+        show_in_rest: true
+        rest_base: "genres"
+    }
+}

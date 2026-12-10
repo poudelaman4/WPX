@@ -1,0 +1,15 @@
+wpir-dump/v1
+(module package=app file=main.wpx file_id=1
+  (block name=demo/card pub=false title=Card category=widgets permission=public span=f1:180-1059
+    (attribute name=heading ty=string default="")
+    (attribute name=url ty=string default="")
+    (render param=attributes span=f1:379-609
+      (return span=f1:412-599 (template ty=string span=f1:419-599(template (element tag=div attr(class=Attr (lit ty=string span=f1:457-463 value="card")) (element tag=h2 (output ctx=Text (field-get ty=string span=f1:492-510 field=heading receiver=(ident ty={heading:string,url:string} span=f1:492-502 name=attributes)))) (element tag=a attr(href=UrlAttr (field-get ty=string span=f1:541-555 field=url receiver=(ident ty={heading:string,url:string} span=f1:541-551 name=attributes))) (output ctx=Text (lit ty=string span=f1:559-565 value="Open")))))))
+    )
+  )
+)
+(registrations
+  (group action=init priority=9
+    (block package=app file=main.wpx decl=0 span=f1:180-1059)
+  )
+)

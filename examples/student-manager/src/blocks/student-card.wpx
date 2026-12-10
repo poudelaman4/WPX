@@ -1,0 +1,36 @@
+block "student-manager/student-card" {
+    permission: public
+    title: "Student Card"
+    category: "widgets"
+    attributes {
+        heading: string = ""
+        url: string = ""
+        enabled: bool = true
+    }
+
+    render(attributes) {
+        if !attributes.enabled {
+            return ""
+        }
+        return template {
+            div(class: "sm-card") {
+                h2 { attributes.heading }
+                a(href: attributes.url) { "Open" }
+            }
+        }
+    }
+
+    edit(attributes, set_attributes) {
+        let clicks = use_state(0)
+        return template {
+            div(class: "sm-card") {
+                h2 { attributes.heading }
+                a(href: attributes.url) { "Open" }
+                button(on_click: clicks.set(clicks.value + 1)) { span { clicks.value } }
+                inspector_controls {
+                    toggle_control(label: "Enabled", value: attributes.enabled, on_change: set_attributes("enabled", !attributes.enabled))
+                }
+            }
+        }
+    }
+}

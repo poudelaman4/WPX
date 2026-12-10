@@ -1,0 +1,16 @@
+wpir-dump/v1
+(module package=app file=main.wpx file_id=1
+  (admin_page slug=bare pub=false title= permission=capability(manage_options) span=f1:180-313
+    (menu label= position=None icon=)
+    (template (element tag=p (output ctx=Text (lit ty=string span=f1:284-295 value="Bare page"))))
+  )
+  (admin_page slug=titled pub=false title=Titled permission=capability(edit_posts) span=f1:319-445
+    (menu label= position=Some(42) icon=)
+  )
+)
+(registrations
+  (group action=admin_menu priority=9
+    (admin_page package=app file=main.wpx decl=0 span=f1:180-313)
+    (admin_page package=app file=main.wpx decl=1 span=f1:319-445)
+  )
+)

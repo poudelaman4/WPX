@@ -1,0 +1,17 @@
+postType "sm_course" {
+    label: "Courses"
+    public: true
+    show_ui: true
+    show_in_rest: true
+    rest_base: "sm-courses"
+}
+
+taxonomy "sm_subject" {
+    for: ["sm_course", "post"]
+    label: "Subjects"
+    public: true
+    hierarchical: true
+    show_ui: true
+    show_in_rest: true
+    rest_base: "sm-subjects"
+}

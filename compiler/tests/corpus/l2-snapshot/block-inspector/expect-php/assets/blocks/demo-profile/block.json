@@ -1,0 +1,11 @@
+{
+  "apiVersion": 3,
+  "name": "demo/profile",
+  "title": "Profile",
+  "attributes": {
+    "heading": { "type": "string", "default": "" },
+    "active": { "type": "boolean", "default": true }
+  },
+  "editorScript": "file:./demo-profile.js",
+  "textdomain": "demo"
+}

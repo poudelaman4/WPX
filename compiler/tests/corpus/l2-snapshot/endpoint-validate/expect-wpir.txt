@@ -1,0 +1,27 @@
+wpir-dump/v1
+(module package=app file=main.wpx file_id=1
+  (model name=Student pub=false storage=Table table=students post_type= span=f1:180-361
+    (modelfield name=id ty=int primary=true default=- auto=None validate=no)
+    (modelfield name=name ty=string primary=false default=- auto=None validate=no)
+    (modelfield name=email ty=email primary=false default=- auto=None validate=no)
+    (modelfield name=code ty=string primary=false default=- auto=None validate=no)
+    (modelfield name=bio ty=string primary=false default=- auto=None validate=no)
+  )
+  (endpoint method=POST path=/students span=f1:367-828 path_params=[] permission=capability(edit_posts) csrf=core() paginate=None
+    (sanitize field=name stages=[trim.strip_tags] span=f1:490-511)
+    (sanitize field=email stages=[lower.trim] span=f1:524-541)
+    (sanitize field=code stages=[upper.trim] span=f1:554-570)
+    (sanitize field=bio stages=[text] span=f1:583-592)
+    (validate field=name constraint=required string(2) span=f1:634-663)
+    (validate field=email constraint=required email span=f1:676-697)
+    (validate field=code constraint=required length(2) span=f1:710-737)
+    (validate field=bio constraint=string(2) span=f1:750-769)
+    (boundary EndpointOut)
+    (return span=f1:788-822 (persistence ty=Result<Student> span=f1:795-822 op=create model=Student record=(validated ty={name:string,email:email,code:string,bio:string} span=f1:810-821) fill=[]))
+  )
+)
+(registrations
+  (group action=rest_api_init priority=0
+    (endpoint package=app file=main.wpx decl=1 span=f1:367-828)
+  )
+)

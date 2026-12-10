@@ -331,6 +331,8 @@ struct ModelInfo {
 #[derive(Default, Clone)]
 struct Tables {
     fns: HashMap<String, FnSig>,
+    /// 8.4 components: name -> ordered (prop, type) parameters.
+    components: HashMap<String, Vec<(String, Ty)>>,
     classes: HashMap<String, ClassInfo>,
     models: HashMap<String, ModelInfo>,
     bindings: HashMap<String, Ty>,
@@ -351,6 +353,7 @@ enum FnCtx {
     Hook,
     Filter,
     Render,
+    Edit,
     None,
 }
 
@@ -411,6 +414,18 @@ struct Checker {
     diags: Vec<Diagnostic>,
     expr_types: HashMap<Span, Ty>,
     scopes: Vec<HashMap<String, Binding>>,
+    /// 7.5 taint: per-scope sets of variable names whose current value may
+    /// derive from raw `input(...)` (parallel to `scopes`).
+    taint_scopes: Vec<HashSet<String>>,
+    /// Instance variables with at least one tainted field assignment.
+    taint_inst_scopes: Vec<HashSet<String>>,
+    /// Inter-procedural summaries: fn/method key -> param indices that can
+    /// flow into a model write sink inside that function (3.4 §7/§16).
+    fn_sink_params: HashMap<String, HashSet<usize>>,
+    /// 8.2: per-scope names bound by `use_state(...)` in edit bodies.
+    state_scopes: Vec<HashSet<String>>,
+    /// 8.3: `(setter_param_name, attribute schema)` while walking an edit body.
+    edit_setter: Option<(String, Vec<(String, Ty)>)>,
     ctx: FnCtx,
     cur_return: Ty,
     cur_self: Option<String>,
@@ -442,6 +457,11 @@ impl Checker {
             diags: Vec::new(),
             expr_types: HashMap::new(),
             scopes: vec![HashMap::new()],
+            taint_scopes: vec![HashSet::new()],
+            taint_inst_scopes: vec![HashSet::new()],
+            fn_sink_params: fn_sink_summaries(project),
+            state_scopes: vec![HashSet::new()],
+            edit_setter: None,
             ctx: FnCtx::None,
             cur_return: Ty::Void,
             cur_self: None,
@@ -600,6 +620,13 @@ impl Checker {
                         let sig = self.convert_fn_sig(&fd.params, &fd.return_type);
                         self.tables.fns.insert(fd.name.name.clone(), sig);
                     }
+                    TopDecl::Component(cd) => {
+                        let mut sig = self.convert_fn_sig(&cd.params, &None);
+                        sig.ret = Ty::Str;
+                        let params: Vec<(String, Ty)> = cd.params.iter().map(|p| (p.name.name.clone(), self.convert_type(&p.ty, VoidPos::Other))).collect();
+                        self.tables.components.insert(cd.name.name.clone(), params);
+                        self.tables.fns.insert(cd.name.name.clone(), sig);
+                    }
                     TopDecl::Class(c) => {
                         let mut fields: Vec<FieldInfo> = Vec::new();
                         let mut seen_default = false;
@@ -697,9 +724,126 @@ fn infer_const_ty(e: &Expr) -> Ty {
 impl Checker {
     fn push_scope(&mut self) {
         self.scopes.push(HashMap::new());
+        self.taint_scopes.push(HashSet::new());
+        self.taint_inst_scopes.push(HashSet::new());
+        self.state_scopes.push(HashSet::new());
     }
     fn pop_scope(&mut self) {
         self.scopes.pop();
+        self.taint_scopes.pop();
+        self.taint_inst_scopes.pop();
+        self.state_scopes.pop();
+    }
+
+    fn state_lookup(&self, name: &str) -> bool {
+        self.state_scopes.iter().rev().any(|s| s.contains(name))
+    }
+
+    fn state_mark(&mut self, name: &str) {
+        let idx = self
+            .scopes
+            .iter()
+            .rposition(|scope| scope.contains_key(name))
+            .unwrap_or_else(|| self.scopes.len().saturating_sub(1));
+        if let Some(scope) = self.state_scopes.get_mut(idx) {
+            scope.insert(name.to_string());
+        }
+    }
+
+    fn taint_lookup(&self, name: &str) -> bool {
+        self.taint_scopes.iter().rev().any(|s| s.contains(name))
+    }
+
+    fn taint_inst_lookup(&self, name: &str) -> bool {
+        self.taint_inst_scopes.iter().rev().any(|s| s.contains(name))
+    }
+
+    fn taint_set_var(&mut self, name: &str, tainted: bool) {
+        for stack in [&mut self.taint_scopes] {
+            let idx = self
+                .scopes
+                .iter()
+                .rposition(|scope| scope.contains_key(name))
+                .unwrap_or_else(|| self.scopes.len().saturating_sub(1));
+            if let Some(scope) = stack.get_mut(idx) {
+                if tainted {
+                    scope.insert(name.to_string());
+                } else {
+                    scope.remove(name);
+                }
+            }
+        }
+    }
+
+    fn taint_mark_inst(&mut self, name: &str) {
+        let idx = self
+            .scopes
+            .iter()
+            .rposition(|scope| scope.contains_key(name))
+            .unwrap_or_else(|| self.scopes.len().saturating_sub(1));
+        if let Some(scope) = self.taint_inst_scopes.get_mut(idx) {
+            scope.insert(name.to_string());
+        }
+    }
+
+    /// Does this expression's value may-derive from raw `input(...)`
+    /// (3.4 §7)? `validated()` is the only cleanser; conversions, wrappers
+    /// and user-function calls propagate taint conservatively.
+    fn expr_tainted(&self, e: &Expr) -> bool {
+        match e {
+            Expr::Call { target, args, .. } => {
+                if let Expr::Ident(id) = &**target {
+                    match id.name.as_str() {
+                        "input" => return true,
+                        "validated" => return false,
+                        _ => {}
+                    }
+                }
+                args.iter().any(|a| self.expr_tainted(a))
+            }
+            Expr::Ident(id) => self.taint_lookup(&id.name) || self.taint_inst_lookup(&id.name),
+            Expr::Member { target, .. } => {
+                if let Expr::Ident(tid) = &**target {
+                    if self.taint_inst_lookup(&tid.name) {
+                        return true;
+                    }
+                }
+                self.expr_tainted(target)
+            }
+            Expr::Unary { expr, .. } => self.expr_tainted(expr),
+            Expr::Try { expr, .. } => self.expr_tainted(expr),
+            Expr::Binary { lhs, rhs, .. } | Expr::Coalesce { lhs, rhs, .. } => {
+                self.expr_tainted(lhs) || self.expr_tainted(rhs)
+            }
+            Expr::Index { target, index, .. } => self.expr_tainted(target) || self.expr_tainted(index),
+            Expr::List { items, .. } => items.iter().any(|i| self.expr_tainted(i)),
+            Expr::Record { entries, .. } => entries.iter().any(|en| self.expr_tainted(&en.value)),
+            Expr::Match { subject, arms, .. } => {
+                self.expr_tainted(subject) || arms.iter().any(|a| self.expr_tainted(&a.value))
+            }
+            Expr::Template { items, .. } => items.iter().any(|it| match it {
+                TemplateItem::Output(e) => self.expr_tainted(e),
+                TemplateItem::Element { args, body, .. } => {
+                    let in_args = match args {
+                        ElementArgs::Attrs(attrs) => attrs.iter().any(|a| self.expr_tainted(&a.value)),
+                        ElementArgs::Expr(ex) => self.expr_tainted(ex),
+                        ElementArgs::None => false,
+                    };
+                    in_args
+                        || body
+                            .as_ref()
+                            .map(|b| b.iter().any(|x| matches!(x, TemplateItem::Output(e) if self.expr_tainted(e))))
+                            .unwrap_or(false)
+                }
+                TemplateItem::TableOf { query, .. } => self.expr_tainted(query),
+                _ => false,
+            }),
+            Expr::Block(b) => b
+                .statements
+                .iter()
+                .any(|st| matches!(st, Statement::Expr { expr, .. } if self.expr_tainted(expr))),
+            Expr::Lit { .. } | Expr::Empty { .. } | Expr::Self_ { .. } => false,
+        }
     }
     fn declare(&mut self, name: &str, ty: Ty, mutable: bool) {
         if let Some(scope) = self.scopes.last_mut() {
@@ -888,6 +1032,7 @@ impl Checker {
                 self.cur_self = saved_self;
             }
             TopDecl::PostType(_) => {}
+            TopDecl::Taxonomy(_) => {}
             TopDecl::Endpoint(e) => self.walk_endpoint(e),
             TopDecl::Hook(h) => {
                 let ptys: Vec<(String, Ty)> = h.params.iter().map(|p| (p.name.name.clone(), self.convert_type(&p.ty, VoidPos::Other))).collect();
@@ -911,6 +1056,22 @@ impl Checker {
                     }
                 }
             }
+            TopDecl::Component(c) => {
+                self.push_scope();
+                for p in &c.params {
+                    let ty = self.convert_type(&p.ty, VoidPos::Other);
+                    self.declare(&p.name.name, ty, true);
+                }
+                let saved_ctx = self.ctx;
+                let saved_ret = std::mem::replace(&mut self.cur_return, Ty::Str);
+                self.ctx = FnCtx::Render;
+                for s in &c.body.statements {
+                    let _ = self.walk_stmt(s);
+                }
+                self.ctx = saved_ctx;
+                self.cur_return = saved_ret;
+                self.pop_scope();
+            }
             TopDecl::Block(b) => {
                 let mut attrs: Vec<(String, Ty)> = Vec::new();
                 for item in &b.items {
@@ -928,15 +1089,30 @@ impl Checker {
                     }
                 }
                 for item in &b.items {
-                    if let BlockItem::Render { attributes_param, body, .. } = item {
+                    let render_like = match item {
+                        BlockItem::Render { attributes_param, body, .. } => Some((attributes_param, body, false, None)),
+                        BlockItem::Edit { attributes_param, set_attributes_param, body, .. } => Some((attributes_param, body, true, set_attributes_param.as_ref())),
+                        _ => None,
+                    };
+                    if let Some((attributes_param, body, is_edit, set_param)) = render_like {
                         self.push_scope();
                         self.declare(&attributes_param.name, Ty::Record(attrs.clone()), true);
+                        if let Some(sp) = set_param {
+                            self.declare(&sp.name, Ty::Instance("__wpx_set_attributes".to_string()), true);
+                        }
                         let saved_ctx = self.ctx;
                         let saved_ret = std::mem::replace(&mut self.cur_return, Ty::Str);
-                        self.ctx = FnCtx::Render;
+                        let saved_setter = self.edit_setter.take();
+                        if is_edit {
+                            if let Some(sp) = set_param {
+                                self.edit_setter = Some((sp.name.clone(), attrs.clone()));
+                            }
+                        }
+                        self.ctx = if is_edit { FnCtx::Edit } else { FnCtx::Render };
                         for s in &body.statements {
                             let _ = self.walk_stmt(s);
                         }
+                        self.edit_setter = saved_setter;
                         self.ctx = saved_ctx;
                         self.cur_return = saved_ret;
                         self.pop_scope();
@@ -1054,7 +1230,18 @@ impl Checker {
                     None => vt,
                 };
                 if let BindingName::Name(n) = name {
+                    let tainted = self.expr_tainted(value);
                     self.declare(&n.name.clone(), final_ty, true);
+                    if tainted {
+                        self.taint_set_var(&n.name, true);
+                    }
+                    if self.ctx == FnCtx::Edit {
+                        if let Expr::Call { target, .. } = value {
+                            if matches!(&**target, Expr::Ident(id) if id.name == "use_state") {
+                                self.state_mark(&n.name);
+                            }
+                        }
+                    }
                 }
                 None
             }
@@ -1083,7 +1270,15 @@ impl Checker {
                     None => self.check_expr(value, None),
                 };
                 if let Expr::Ident(i) = target {
+                    let tainted = self.expr_tainted(value);
                     self.invalidate_after_assign(&i.name, &vt);
+                    self.taint_set_var(&i.name, tainted);
+                } else if let Expr::Member { target: recv, .. } = target {
+                    if let Expr::Ident(inst) = &**recv {
+                        if self.expr_tainted(value) {
+                            self.taint_mark_inst(&inst.name);
+                        }
+                    }
                 }
                 None
             }
@@ -1908,7 +2103,63 @@ impl Checker {
                 }
                 return Ty::Nullable(Box::new(Ty::Str));
             }
+            "use_state" => {
+                // 8.2 (D-180): React state, block edit bodies only.
+                if self.ctx != FnCtx::Edit {
+                    self.err("E-WPX221", "use_state() is not in scope here".to_string(), span, Some("use_state is only available in block edit bodies"));
+                    for a in args { self.check_expr(a, None); }
+                    return Ty::Unknown;
+                }
+                if args.len() != 1 {
+                    self.err("E-WPX260", "use_state takes one argument".to_string(), span, None);
+                    for a in args { self.check_expr(a, None); }
+                    return Ty::Unknown;
+                }
+                let t = self.check_expr(&args[0], None);
+                self.ensure_value(&t, args[0].span());
+                return Ty::Record(vec![("value".to_string(), t)]);
+            }
             _ => {}
+        }
+        if self.edit_setter.as_ref().is_some_and(|(n, _)| n == name) {
+            let (_, schema) = self.edit_setter.clone().unwrap();
+            if args.len() != 2 {
+                self.err("E-WPX260", "set_attributes takes a key and a value".to_string(), span, None);
+                for a in args {
+                    self.check_expr(a, None);
+                }
+                return Ty::Void;
+            }
+            let key = match &args[0] {
+                Expr::Lit { value: Literal::Str(k), .. } => Some(k.clone()),
+                _ => None,
+            };
+            match key {
+                None => {
+                    self.err("E-WPX230", "set_attributes key must be a string literal".to_string(), args[0].span(), None);
+                    self.check_expr(&args[1], None);
+                }
+                Some(k) => match schema.iter().find(|(n, _)| *n == k) {
+                    Some((_, attr_ty)) => {
+                        let vt = attr_ty.clone();
+                        self.check_arg(&args[1], &vt);
+                    }
+                    None => {
+                        self.err("E-WPX230", format!("unknown attribute `{k}` in set_attributes"), args[0].span(), None);
+                        self.check_expr(&args[1], None);
+                    }
+                },
+            }
+            return Ty::Void;
+        }
+        // D-182: the conventional setter spelling outside a declared
+        // set_attributes parameter is a scope error, not a native call.
+        if name == "set_attributes" && self.edit_setter.is_none() {
+            self.err("E-WPX221", "set_attributes is not in scope here".to_string(), span, Some("declare it as edit's second parameter: edit(attributes, set_attributes)"));
+            for a in args {
+                self.check_expr(a, None);
+            }
+            return Ty::Unknown;
         }
         if let Some(sig) = self.tables.fns.get(name).cloned() {
             let required = sig.params.iter().filter(|p| !p.has_default).count();
@@ -1920,6 +2171,14 @@ impl Checker {
                     self.check_arg(a, &p.ty.clone());
                 } else {
                     self.check_expr(a, None);
+                }
+            }
+            let sink_idx: Vec<usize> = self.fn_sink_params.get(name).map(|s| s.iter().copied().collect()).unwrap_or_default();
+            {
+                for (i, a) in args.iter().enumerate() {
+                    if sink_idx.contains(&i) && self.expr_tainted(a) {
+                        self.err("E-WPX212", "unvalidated input() flowing into a model write".to_string(), a.span(), Some("use validated()"));
+                    }
                 }
             }
             return sig.ret.clone();
@@ -2035,6 +2294,17 @@ impl Checker {
                     self.err("E-WPX230", "sort direction is not callable".to_string(), call_span, None);
                     return Ty::Unknown;
                 }
+                if rid.name == "escape" && matches!(method.name.as_str(), "html" | "url" | "html_post") {
+                    // 3.4 §8.2: WPX-owned escape wrappers (statement bodies).
+                    self.arity_exact(args, 1, call_span);
+                    if let Some(a) = args.first() {
+                        self.check_arg(a, &Ty::Str);
+                    }
+                    for a in args.iter().skip(1) {
+                        self.check_expr(a, None);
+                    }
+                    return Ty::Str;
+                }
                 if self.tables.models.contains_key(&rid.name) {
                     return self.check_model_call(&rid.name.clone(), method, args, mspan, call_span);
                 }
@@ -2042,6 +2312,26 @@ impl Checker {
                     for a in args { self.check_expr(a, None); }
                     self.err("E-WPX230", "instance method called on a type".to_string(), mspan, None);
                     return Ty::Unknown;
+                }
+            }
+        }
+        // 8.2: `state.set(v)` on a use_state binding.
+        if method.name == "set" {
+            if let Expr::Ident(rid) = recv {
+                if self.state_lookup(&rid.name) {
+                    self.arity_exact(args, 1, call_span);
+                    let value_ty = match self.lookup_ty(&rid.name) {
+                        Some(Ty::Record(fields)) => fields.iter().find(|(n, _)| n == "value").map(|(_, t)| t.clone()),
+                        _ => None,
+                    };
+                    if let (Some(a), Some(vt)) = (args.first(), value_ty) {
+                        self.check_arg(a, &vt);
+                    } else {
+                        for a in args {
+                            self.check_expr(a, None);
+                        }
+                    }
+                    return Ty::Void;
                 }
             }
         }
@@ -2056,7 +2346,16 @@ impl Checker {
                 self.err("E-WPX231", "nullable receiver".to_string(), mspan, None);
                 Ty::Unknown
             }
-            Ty::Instance(type_name) => self.check_instance_method(type_name, method, args, mspan),
+            Ty::Instance(type_name) => {
+                if method.name == "save" {
+                    if let Expr::Ident(inst) = recv {
+                        if self.taint_inst_lookup(&inst.name) {
+                            self.err("E-WPX212", "unvalidated input() assigned to a model instance that is saved".to_string(), mspan, Some("use validated()"));
+                        }
+                    }
+                }
+                self.check_instance_method(type_name, method, args, mspan)
+            }
             Ty::Query { row, model } => self.check_query_method((**row).clone(), model, method, args, mspan, call_span),
             Ty::List(_) | Ty::Map(..) | Ty::Str | Ty::Email | Ty::Int => self.check_core_method(&rt, method, args, mspan),
             _ => {
@@ -2077,6 +2376,15 @@ impl Checker {
             .or_else(|| self.tables.classes.get(type_name).and_then(|c| c.methods.get(&method.name)).cloned());
         match sig {
             Some(sig) => {
+                let mkey = format!("{}::{}", type_name, method.name);
+                let sink_idx: Vec<usize> = self.fn_sink_params.get(&mkey).map(|s| s.iter().copied().collect()).unwrap_or_default();
+                {
+                    for (i, a) in args.iter().enumerate() {
+                        if sink_idx.contains(&i) && self.expr_tainted(a) {
+                            self.err("E-WPX212", "unvalidated input() flowing into a model write".to_string(), a.span(), Some("use validated()"));
+                        }
+                    }
+                }
                 let required = sig.params.iter().filter(|p| !p.has_default).count();
                 if args.len() < required || args.len() > sig.params.len() {
                     self.err("E-WPX260", "wrong argument count".to_string(), mspan, None);
@@ -2170,8 +2478,8 @@ impl Checker {
             return Ty::Result(Box::new(inst));
         }
         let arg = &args[0];
-        if expr_contains_input(arg) {
-            self.err("E-WPX212", "input() flowing directly into a model call".to_string(), arg.span(), Some("use validated()"));
+        if self.expr_tainted(arg) {
+            self.err("E-WPX212", "unvalidated input() flowing into a model write".to_string(), arg.span(), Some("use validated()"));
         }
         if let Expr::Record { entries, .. } = arg {
             let mut seen: HashSet<String> = HashSet::new();
@@ -2263,6 +2571,14 @@ impl Checker {
             Expr::Binary { op, lhs, rhs, span } if matches!(op, BinOp::Eq | BinOp::Ne | BinOp::Lt | BinOp::Le | BinOp::Gt | BinOp::Ge) => {
                 match self.field_ref_of(lhs, model) {
                     Some(ft) => {
+                        // Null comparison (05 §9/D-164): IS [NOT] NULL, no bound
+                        // parameter. Only Eq/Ne, only on nullable fields.
+                        if matches!(&**rhs, Expr::Lit { value: Literal::Null, .. }) && matches!(op, BinOp::Eq | BinOp::Ne) {
+                            if !ft.is_nullable() {
+                                self.err("E-WPX230", "null comparison on a non-nullable field".to_string(), rhs.span(), None);
+                            }
+                            return;
+                        }
                         let rt = self.check_expr(rhs, None);
                         self.ensure_value(&rt, rhs.span());
                         let ordering = matches!(op, BinOp::Lt | BinOp::Le | BinOp::Gt | BinOp::Ge);
@@ -2624,12 +2940,71 @@ impl Checker {
                         }
                     }
                 }
-                TemplateItem::Element { args, body, .. } => {
+                TemplateItem::Element { name: tag_name, args, body, .. } => {
+                    // 8.4: component invocation (declared component name wins over a tag).
+                    if let Some(comp_params) = self.tables.components.get(&tag_name.name).cloned() {
+                        if body.as_ref().map(|b| !b.is_empty()).unwrap_or(false) {
+                            self.err("E-WPX230", "components do not accept children".to_string(), tag_name.span, None);
+                        }
+                        match args {
+                            ElementArgs::Attrs(attrs) => {
+                                for a in attrs {
+                                    match comp_params.iter().find(|(n, _)| *n == a.name) {
+                                        Some((_, pty)) => {
+                                            let pty = pty.clone();
+                                            self.check_arg(&a.value, &pty);
+                                        }
+                                        None => {
+                                            self.err("E-WPX230", format!("unknown component prop `{}`", a.name), a.span, None);
+                                            self.check_expr(&a.value, None);
+                                        }
+                                    }
+                                }
+                                for (pname, _) in &comp_params {
+                                    if !attrs.iter().any(|a| &a.name == pname) {
+                                        self.err("E-WPX230", format!("missing component prop `{pname}`"), tag_name.span, None);
+                                    }
+                                }
+                            }
+                            ElementArgs::Expr(ex) => {
+                                if comp_params.len() == 1 {
+                                    let pty = comp_params[0].1.clone();
+                                    self.check_arg(ex, &pty);
+                                } else {
+                                    self.err("E-WPX230", "component invoked with a positional value needs exactly one prop".to_string(), ex.span(), None);
+                                    self.check_expr(ex, None);
+                                }
+                            }
+                            ElementArgs::None => {
+                                for (pname, _) in &comp_params {
+                                    self.err("E-WPX230", format!("missing component prop `{pname}`"), tag_name.span, None);
+                                }
+                            }
+                        }
+                        continue;
+                    }
                     match args {
                         ElementArgs::Attrs(attrs) => {
                             for a in attrs {
+                                // 8.2: event handlers in edit templates may be
+                                // calls (arrow-wrapped at emission) or bare
+                                // references to compiled functions.
+                                if self.ctx == FnCtx::Edit && a.name.starts_with("on_") {
+                                    let is_call = matches!(&a.value, Expr::Call { .. });
+                                    let is_fn_ref = matches!(&a.value, Expr::Ident(id) if self.tables.fns.contains_key(&id.name));
+                                    if is_call {
+                                        let _ = self.check_expr(&a.value, None);
+                                        continue;
+                                    }
+                                    if is_fn_ref {
+                                        continue;
+                                    }
+                                }
                                 let t = self.check_expr(&a.value, None);
-                                if !Self::renderable(&t) {
+                                let control_value = self.ctx == FnCtx::Edit
+                                    && matches!(tag_name.name.as_str(), "toggle_control" | "text_control")
+                                    && a.name == "value";
+                                if !control_value && !Self::renderable(&t) {
                                     self.err("E-WPX230", "attribute value is not renderable".to_string(), a.value.span(), None);
                                 }
                             }
@@ -2749,59 +3124,367 @@ pub fn ast_to_ty(t: &Type, visible: &HashSet<String>) -> Ty {
     }
 }
 
-fn expr_contains_input(e: &Expr) -> bool {
-    match e {
-        Expr::Call { target, args, .. } => {
-            if matches!(&**target, Expr::Ident(i) if i.name == "input") {
-                return true;
+// ---------------------------------------------------------------------------
+// Inter-procedural sink summaries for E-WPX212 (3.4 §7, Phase 7.5).
+//
+// For each user function/method, compute the set of parameter indices whose
+// values can flow (through lets, assignments, record fields, nested calls)
+// into a model write sink (`Model.create(...)` argument or a field
+// assignment followed by `save()`) inside that function. Call sites whose
+// actual argument is tainted at a sink parameter are then errors. Fixpoint
+// iteration handles chains (f -> g -> create). `input()` itself is illegal
+// outside endpoints (E-WPX221), so origins are parameter indices only.
+
+struct SinkEntry {
+    key: String,
+    param_names: Vec<String>,
+    body: Block,
+}
+
+struct SinkScan<'a> {
+    origins: HashMap<String, HashSet<usize>>,
+    inst_origins: HashMap<String, HashSet<usize>>,
+    hits: HashSet<usize>,
+    models: &'a HashSet<String>,
+    type_names: &'a HashSet<String>,
+    summaries: &'a HashMap<String, HashSet<usize>>,
+}
+
+impl<'a> SinkScan<'a> {
+    fn var_origins(&self, name: &str) -> HashSet<usize> {
+        let mut out = self.origins.get(name).cloned().unwrap_or_default();
+        out.extend(self.inst_origins.get(name).cloned().unwrap_or_default());
+        out
+    }
+
+    fn expr_origins(&self, e: &Expr) -> HashSet<usize> {
+        match e {
+            Expr::Ident(id) => self.var_origins(&id.name),
+            Expr::Member { target, .. } => {
+                let mut out = self.expr_origins(target);
+                if let Expr::Ident(tid) = &**target {
+                    out.extend(self.inst_origins.get(&tid.name).cloned().unwrap_or_default());
+                }
+                out
             }
-            expr_contains_input(target) || args.iter().any(expr_contains_input)
+            Expr::Call { target, args, .. } => {
+                if let Expr::Ident(id) = &**target {
+                    if id.name == "input" || id.name == "validated" {
+                        return HashSet::new();
+                    }
+                    let mut out = HashSet::new();
+                    if let Some(sinks) = self.summaries.get(&id.name) {
+                        for j in sinks {
+                            if let Some(a) = args.get(*j) {
+                                out.extend(self.expr_origins(a));
+                            }
+                        }
+                    }
+                    for a in args {
+                        out.extend(self.expr_origins(a));
+                    }
+                    return out;
+                }
+                if let Expr::Member { target: recv, name, .. } = &**target {
+                    let mut out = self.expr_origins(recv);
+                    if let Expr::Ident(rid) = &**recv {
+                        if self.type_names.contains(&rid.name) {
+                            let key = format!("{}::{}", rid.name, name.name);
+                            if let Some(sinks) = self.summaries.get(&key) {
+                                for j in sinks {
+                                    if let Some(a) = args.get(*j) {
+                                        out.extend(self.expr_origins(a));
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    for a in args {
+                        out.extend(self.expr_origins(a));
+                    }
+                    return out;
+                }
+                let mut out = self.expr_origins(target);
+                for a in args {
+                    out.extend(self.expr_origins(a));
+                }
+                out
+            }
+            Expr::Unary { expr, .. } | Expr::Try { expr, .. } => self.expr_origins(expr),
+            Expr::Binary { lhs, rhs, .. } | Expr::Coalesce { lhs, rhs, .. } => {
+                let mut out = self.expr_origins(lhs);
+                out.extend(self.expr_origins(rhs));
+                out
+            }
+            Expr::Index { target, index, .. } => {
+                let mut out = self.expr_origins(target);
+                out.extend(self.expr_origins(index));
+                out
+            }
+            Expr::List { items, .. } => items.iter().flat_map(|i| self.expr_origins(i)).collect(),
+            Expr::Record { entries, .. } => entries.iter().flat_map(|en| self.expr_origins(&en.value)).collect(),
+            Expr::Match { subject, arms, .. } => {
+                let mut out = self.expr_origins(subject);
+                for a in arms {
+                    out.extend(self.expr_origins(&a.value));
+                }
+                out
+            }
+            Expr::Template { items, .. } => items.iter().flat_map(|it| self.template_origins(it)).collect(),
+            Expr::Block(b) => b
+                .statements
+                .iter()
+                .filter_map(|st| match st {
+                    Statement::Expr { expr, .. } => Some(self.expr_origins(expr)),
+                    _ => None,
+                })
+                .flatten()
+                .collect(),
+            Expr::Lit { .. } | Expr::Empty { .. } | Expr::Self_ { .. } => HashSet::new(),
         }
-        Expr::Unary { expr, .. } => expr_contains_input(expr),
-        Expr::Binary { lhs, rhs, .. } | Expr::Coalesce { lhs, rhs, .. } => expr_contains_input(lhs) || expr_contains_input(rhs),
-        Expr::Member { target, .. } => expr_contains_input(target),
-        Expr::Index { target, index, .. } => expr_contains_input(target) || expr_contains_input(index),
-        Expr::Try { expr, .. } => expr_contains_input(expr),
-        Expr::List { items, .. } => items.iter().any(expr_contains_input),
-        Expr::Record { entries, .. } => entries.iter().any(|en| expr_contains_input(&en.value)),
-        Expr::Match { subject, arms, .. } => {
-            expr_contains_input(subject) || arms.iter().any(|a| expr_contains_input(&a.value))
-        }
-        Expr::Template { items, .. } => items.iter().any(|it| match it {
-            TemplateItem::Output(e) => expr_contains_input(e),
+    }
+
+    fn template_origins(&self, it: &TemplateItem) -> HashSet<usize> {
+        match it {
+            TemplateItem::Output(e) => self.expr_origins(e),
             TemplateItem::Element { args, body, .. } => {
-                let in_args = match args {
-                    ElementArgs::Attrs(attrs) => attrs.iter().any(|a| expr_contains_input(&a.value)),
-                    ElementArgs::Expr(ex) => expr_contains_input(ex),
-                    ElementArgs::None => false,
-                };
-                in_args || body.as_ref().map(|b| b.iter().any(|x| matches!(x, TemplateItem::Output(e) if expr_contains_input(e)))).unwrap_or(false)
+                let mut out = HashSet::new();
+                if let ElementArgs::Attrs(attrs) = args {
+                    for a in attrs {
+                        out.extend(self.expr_origins(&a.value));
+                    }
+                } else if let ElementArgs::Expr(ex) = args {
+                    out.extend(self.expr_origins(ex));
+                }
+                if let Some(b) = body {
+                    for x in b {
+                        out.extend(self.template_origins(x));
+                    }
+                }
+                out
             }
-            TemplateItem::TableOf { query, .. } => expr_contains_input(query),
-            TemplateItem::Columns { items: citems, .. } => citems.iter().any(|x| matches!(x, TemplateItem::Output(e) if expr_contains_input(e))),
-            TemplateItem::Return { value, .. } => value.as_ref().map(expr_contains_input).unwrap_or(false),
-            TemplateItem::UnsafePhp { .. } => false,
-        }),
-        Expr::Block(b) => b.statements.iter().any(stmt_contains_input),
-        _ => false,
+            TemplateItem::TableOf { query, .. } => self.expr_origins(query),
+            TemplateItem::Columns { items, .. } => items.iter().flat_map(|x| self.template_origins(x)).collect(),
+            _ => HashSet::new(),
+        }
+    }
+
+    fn scan_expr(&mut self, e: &Expr) {
+        match e {
+            Expr::Call { target, args, .. } => {
+                if let Expr::Member { target: recv, name, .. } = &**target {
+                    if let Expr::Ident(rid) = &**recv {
+                        if name.name == "create" && self.models.contains(&rid.name) {
+                            if let Some(a) = args.first() {
+                                self.hits.extend(self.expr_origins(a));
+                            }
+                        }
+                        if name.name == "save" {
+                            if let Some(o) = self.inst_origins.get(&rid.name) {
+                                self.hits.extend(o.iter().copied());
+                            }
+                        }
+                    }
+                }
+                self.scan_expr(target);
+                for a in args {
+                    self.scan_expr(a);
+                }
+            }
+            Expr::Member { target, .. } => self.scan_expr(target),
+            Expr::Unary { expr, .. } | Expr::Try { expr, .. } => self.scan_expr(expr),
+            Expr::Binary { lhs, rhs, .. } | Expr::Coalesce { lhs, rhs, .. } => {
+                self.scan_expr(lhs);
+                self.scan_expr(rhs);
+            }
+            Expr::Index { target, index, .. } => {
+                self.scan_expr(target);
+                self.scan_expr(index);
+            }
+            Expr::List { items, .. } => {
+                for i in items {
+                    self.scan_expr(i);
+                }
+            }
+            Expr::Record { entries, .. } => {
+                for en in entries {
+                    self.scan_expr(&en.value);
+                }
+            }
+            Expr::Match { subject, arms, .. } => {
+                self.scan_expr(subject);
+                for a in arms {
+                    self.scan_expr(&a.value);
+                }
+            }
+            Expr::Template { items, .. } => {
+                for it in items {
+                    self.scan_template(it);
+                }
+            }
+            Expr::Block(b) => self.scan_stmts(&b.statements),
+            Expr::Lit { .. } | Expr::Ident(_) | Expr::Empty { .. } | Expr::Self_ { .. } => {}
+        }
+    }
+
+    fn scan_template(&mut self, it: &TemplateItem) {
+        match it {
+            TemplateItem::Output(e) => self.scan_expr(e),
+            TemplateItem::Element { args, body, .. } => {
+                if let ElementArgs::Attrs(attrs) = args {
+                    for a in attrs {
+                        self.scan_expr(&a.value);
+                    }
+                } else if let ElementArgs::Expr(ex) = args {
+                    self.scan_expr(ex);
+                }
+                if let Some(b) = body {
+                    for x in b {
+                        self.scan_template(x);
+                    }
+                }
+            }
+            TemplateItem::TableOf { query, .. } => self.scan_expr(query),
+            TemplateItem::Columns { items, .. } => {
+                for x in items {
+                    self.scan_template(x);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn scan_stmts(&mut self, stmts: &[Statement]) {
+        for s in stmts {
+            match s {
+                Statement::Let { name, value, .. } => {
+                    self.scan_expr(value);
+                    if let BindingName::Name(n) = name {
+                        let o = self.expr_origins(value);
+                        self.origins.insert(n.name.clone(), o);
+                    }
+                }
+                Statement::Const { name, value, .. } => {
+                    self.scan_expr(value);
+                    let o = self.expr_origins(value);
+                    self.origins.insert(name.name.clone(), o);
+                }
+                Statement::Assign { target, value, .. } => {
+                    self.scan_expr(target);
+                    self.scan_expr(value);
+                    let o = self.expr_origins(value);
+                    match target {
+                        Expr::Ident(id) => {
+                            self.origins.insert(id.name.clone(), o);
+                        }
+                        Expr::Member { target: recv, .. } => {
+                            if let Expr::Ident(inst) = &**recv {
+                                self.inst_origins.entry(inst.name.clone()).or_default().extend(o);
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+                Statement::Return { value, .. } => {
+                    if let Some(v) = value {
+                        self.scan_expr(v);
+                    }
+                }
+                Statement::If { condition, then_block, else_ifs, else_block, .. } => {
+                    self.scan_expr(condition);
+                    self.scan_stmts(&then_block.statements);
+                    for (c, b) in else_ifs {
+                        self.scan_expr(c);
+                        self.scan_stmts(&b.statements);
+                    }
+                    if let Some(b) = else_block {
+                        self.scan_stmts(&b.statements);
+                    }
+                }
+                Statement::For { name, iterable, body, .. } => {
+                    self.scan_expr(iterable);
+                    let o = self.expr_origins(iterable);
+                    self.origins.insert(name.name.clone(), o);
+                    self.scan_stmts(&body.statements);
+                }
+                Statement::While { condition, body, .. } => {
+                    self.scan_expr(condition);
+                    self.scan_stmts(&body.statements);
+                }
+                Statement::Transaction { body, .. } => self.scan_stmts(&body.statements),
+                Statement::Expr { expr, .. } => self.scan_expr(expr),
+                Statement::Break { .. } | Statement::Continue { .. } | Statement::UnsafePhp { .. } => {}
+            }
+        }
     }
 }
 
-fn stmt_contains_input(s: &Statement) -> bool {
-    match s {
-        Statement::Let { value, .. } | Statement::Const { value, .. } => expr_contains_input(value),
-        Statement::Assign { target, value, .. } => expr_contains_input(target) || expr_contains_input(value),
-        Statement::Return { value, .. } => value.as_ref().map(expr_contains_input).unwrap_or(false),
-        Statement::If { condition, then_block, else_ifs, else_block, .. } => {
-            expr_contains_input(condition)
-                || then_block.statements.iter().any(stmt_contains_input)
-                || else_ifs.iter().any(|(c, b)| expr_contains_input(c) || b.statements.iter().any(stmt_contains_input))
-                || else_block.as_ref().map(|b| b.statements.iter().any(stmt_contains_input)).unwrap_or(false)
+fn fn_sink_summaries(project: &ResolvedProject) -> HashMap<String, HashSet<usize>> {
+    let mut entries: Vec<SinkEntry> = Vec::new();
+    let mut models: HashSet<String> = HashSet::new();
+    let mut type_names: HashSet<String> = HashSet::new();
+    let mut push_fn = |key: String, fd: &FnDecl| {
+        entries.push(SinkEntry {
+            key,
+            param_names: fd.params.iter().map(|p| p.name.name.clone()).collect(),
+            body: fd.body.clone(),
+        });
+    };
+    for f in &project.files {
+        for d in decls_of(&f.unit) {
+            match &d {
+                TopDecl::Fn(fd) => push_fn(fd.name.name.clone(), fd),
+                TopDecl::Class(c) => {
+                    type_names.insert(c.name.name.clone());
+                    for m in &c.members {
+                        if let ClassMember::Fn(fd) = m {
+                            push_fn(format!("{}::{}", c.name.name, fd.name.name), fd);
+                        }
+                    }
+                }
+                TopDecl::Model(m) => {
+                    models.insert(m.name.name.clone());
+                    type_names.insert(m.name.name.clone());
+                    for mm in &m.members {
+                        if let ModelMember::Fn(fd) = mm {
+                            push_fn(format!("{}::{}", m.name.name, fd.name.name), fd);
+                        }
+                    }
+                }
+                _ => {}
+            }
         }
-        Statement::For { iterable, body, .. } => expr_contains_input(iterable) || body.statements.iter().any(stmt_contains_input),
-        Statement::While { condition, body, .. } => expr_contains_input(condition) || body.statements.iter().any(stmt_contains_input),
-        Statement::Transaction { body, .. } => body.statements.iter().any(stmt_contains_input),
-        Statement::Expr { expr, .. } => expr_contains_input(expr),
-        _ => false,
     }
+
+    let mut summaries: HashMap<String, HashSet<usize>> = HashMap::new();
+    for _ in 0..=entries.len() {
+        let mut changed = false;
+        for e in &entries {
+            let mut scan = SinkScan {
+                origins: HashMap::new(),
+                inst_origins: HashMap::new(),
+                hits: HashSet::new(),
+                models: &models,
+                type_names: &type_names,
+                summaries: &summaries,
+            };
+            for (i, p) in e.param_names.iter().enumerate() {
+                scan.origins.insert(p.clone(), HashSet::from([i]));
+            }
+            scan.scan_stmts(&e.body.statements);
+            let hits = std::mem::take(&mut scan.hits);
+            drop(scan);
+            let cur = summaries.entry(e.key.clone()).or_default();
+            let before = cur.len();
+            cur.extend(hits);
+            if cur.len() != before {
+                changed = true;
+            }
+        }
+        if !changed {
+            break;
+        }
+    }
+    summaries.retain(|_, v| !v.is_empty());
+    summaries
 }

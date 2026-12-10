@@ -1,0 +1,32 @@
+plugin Demo {
+    header {
+        name: "Demo"
+        slug: "demo"
+        version: "0.1.0"
+        requires: php ">=8.3", wordpress ">=6.5"
+        api: version "v1"
+    }
+
+    model Item {
+        storage: table
+        table: "items"
+        id: int { primary }
+        name: string
+        qty: int
+        active: bool
+        note: string?
+        seen_at: datetime?
+    }
+
+    endpoint GET "/items" {
+        permission: capability("edit_posts")
+        params: { min_qty: int = 0 }
+        return Item.all()
+            .where(Item.qty > min_qty)
+            .where(Item.name != "archived")
+            .where(Item.note == null)
+            .where(Item.active == true)
+            .order(Item.qty, Order.desc)
+            .limit(3)
+    }
+}

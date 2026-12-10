@@ -1,0 +1,10 @@
+{
+  "apiVersion": 3,
+  "name": "demo/x",
+  "title": "X",
+  "attributes": {
+    "heading": { "type": "string", "default": "" }
+  },
+  "editorScript": "file:./demo-x.js",
+  "textdomain": "demo"
+}

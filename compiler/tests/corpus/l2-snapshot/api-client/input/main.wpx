@@ -1,0 +1,50 @@
+plugin Demo {
+    header {
+        name: "Demo"
+        slug: "demo"
+        version: "0.1.0"
+        requires: php ">=8.3", wordpress ">=6.5"
+        api: version "v1"
+    }
+
+    model Student {
+        storage: table
+        table: "students"
+        id: int { primary }
+        name: string
+        email: email
+        balance: decimal(10, 2) { default: "0" }
+        nickname: string?
+        created_at: datetime { auto: now }
+    }
+
+    endpoint GET "/students/{id}" {
+        permission: capability("edit_posts")
+        let sid = int(id)
+        if sid == null {
+            return failure("not_found", "No such student.")
+        }
+        return Student.find(sid)
+    }
+
+    endpoint POST "/students" {
+        permission: capability("edit_posts")
+        csrf: core
+        params: { source: string = "web" }
+        sanitize {
+            name: trim.strip_tags
+            email: lower.trim
+        }
+        validate {
+            name: required string(2, 100)
+            email: required email
+        }
+        return Student.create(validated())
+    }
+
+    endpoint DELETE "/students/{id}" {
+        permission: public
+        csrf: core
+        return { deleted: id }
+    }
+}

@@ -244,7 +244,6 @@ impl Lexer {
     fn check_word(&mut self, name: &str, sp: Span) {
         let (code, hint): (&str, Option<&str>) = match name {
             "extends" | "implements" | "interface" | "trait" => ("E-WPX117", Some("inheritance/interfaces are not in v0.1")),
-            "edit" => ("E-WPX117", Some("Gutenberg edit is deferred to Phase 8")),
             "try" | "catch" | "throw" | "finally" => ("E-WPX118", Some("WPX has no exceptions; use Result<T> + ? / match")),
             "foreach" => ("E-WPX118", Some("use for x in list or for k in map.keys()")),
             "switch" => ("E-WPX118", Some("use match")),

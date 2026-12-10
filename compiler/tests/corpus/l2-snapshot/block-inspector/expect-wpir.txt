@@ -1,0 +1,15 @@
+wpir-dump/v1
+(module package=app file=main.wpx file_id=1
+  (block name=demo/profile pub=false title=Profile category= permission=public span=f1:180-1016
+    (attribute name=heading ty=string default="")
+    (attribute name=active ty=bool default=bool(true))
+    (render param=attributes span=f1:360-484
+      (return span=f1:393-474 (template ty=string span=f1:400-474(template (element tag=div (element tag=h2 (output ctx=Text (field-get ty=string span=f1:438-456 field=heading receiver=(ident ty={heading:string,active:bool} span=f1:438-448 name=attributes))))))))
+    )
+  )
+)
+(registrations
+  (group action=init priority=9
+    (block package=app file=main.wpx decl=0 span=f1:180-1016)
+  )
+)

@@ -1,0 +1,18 @@
+wpir-dump/v1
+(module package=app file=main.wpx file_id=1
+  (model name=Page pub=false storage=Table table=pages post_type= span=f1:180-335
+    (modelfield name=id ty=int primary=true default=- auto=None validate=no)
+    (modelfield name=title ty=string primary=false default=- auto=None validate=no)
+    (modelfield name=url ty=string primary=false default=- auto=None validate=no)
+    (modelfield name=body ty=string primary=false default=- auto=None validate=no)
+  )
+  (admin_page slug=pages pub=false title=Pages permission=capability(edit_posts) span=f1:341-889
+    (menu label= position=None icon=)
+    (template (element tag=p (output ctx=Text (lit ty=string span=f1:465-476 value="All pages"))) (table row_var=page source=(query-plan ty=Query<Page,Page> span=f1:500-520 model=Page row_ty=Page limit((lit ty=int span=f1:517-519 value=int(10)))) (element tag=td (output ctx=Text (field-get ty=string span=f1:572-582 field=title receiver=(ident ty=Page span=f1:572-576 name=page)))) (element tag=td (output ctx=LinkUrl (field-get ty=string span=f1:611-619 field=url receiver=(ident ty=Page span=f1:611-615 name=page)))) (element tag=td (element tag=a attr(href=UrlAttr (field-get ty=string span=f1:652-660 field=url receiver=(ident ty=Page span=f1:652-656 name=page))) attr(title=Attr (field-get ty=string span=f1:669-679 field=title receiver=(ident ty=Page span=f1:669-673 name=page))) (output ctx=Text (field-get ty=string span=f1:683-693 field=title receiver=(ident ty=Page span=f1:683-687 name=page))))) (element tag=td (element tag=img attr(src=UrlAttr (field-get ty=string span=f1:728-736 field=url receiver=(ident ty=Page span=f1:728-732 name=page))) attr(alt=Attr (field-get ty=string span=f1:743-753 field=title receiver=(ident ty=Page span=f1:743-747 name=page))))) (element tag=td (element tag=blockquote attr(cite=UrlAttr (field-get ty=string span=f1:795-803 field=url receiver=(ident ty=Page span=f1:795-799 name=page))) (output ctx=Text (field-get ty=string span=f1:807-817 field=title receiver=(ident ty=Page span=f1:807-811 name=page))))) (element tag=td (output ctx=Raw (field-get ty=string span=f1:847-856 field=body receiver=(ident ty=Page span=f1:847-851 name=page))))))
+  )
+)
+(registrations
+  (group action=admin_menu priority=9
+    (admin_page package=app file=main.wpx decl=1 span=f1:341-889)
+  )
+)
