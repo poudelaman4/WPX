@@ -15,7 +15,7 @@ pub mod zip;
 pub use analyze::{analyze_project, check_project, AnalyzeOutcome, CheckOutcome};
 pub use scaffold::scaffold_project;
 pub use build::{build_project, package_project, BuildOptions, BuildOutcome};
-pub use devtools::{run_test_gate, watch_project, TestOutcome, WatchEvent};
+pub use devtools::{clean_project, run_test_gate, watch_project, CleanReport, TestOutcome, WatchEvent};
 pub use driver::{compile, compile_with_manifest, CompileOutcome};
 pub use manifest::{AllowLists, DepSource, Dependency, Manifest, ManifestError};
 pub use project::{header_manifest_diags, LockDependency, LockFile, Project};

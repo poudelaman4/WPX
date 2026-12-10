@@ -12,6 +12,8 @@ sections are **Added / Changed / Fixed / Known limitations**.
   `footer_version`) generating `admin_footer_text` / `update_footer`
   filters — replace or hide the core admin footer credit and version
   segment on every screen, including custom post types.
+- `wpx clean`: uninstall the plugin from a WordPress site, with
+  `--with-db` to also drop its tables (plugin-only default).
 
 ## [1.0.0] — 2026-12-10
 

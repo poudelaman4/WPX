@@ -23,6 +23,9 @@ struct Args {
     write: bool,
     format: Format,
     force: bool,
+    with_db: bool,
+    dry_run: bool,
+    wp_path: Option<PathBuf>,
     slug: Option<String>,
     tag: Option<String>,
     rest: Vec<String>,
@@ -37,6 +40,9 @@ fn parse_args(args: &[String]) -> Parsed {
     let mut command: Option<String> = None;
     let mut project: Option<PathBuf> = None;
     let mut force = false;
+    let mut with_db = false;
+    let mut dry_run = false;
+    let mut wp_path: Option<PathBuf> = None;
     let mut slug: Option<String> = None;
     let mut tag: Option<String> = None;
     let mut rest: Vec<String> = Vec::new();
@@ -47,7 +53,7 @@ fn parse_args(args: &[String]) -> Parsed {
     while i < args.len() {
         let arg = args[i].as_str();
         match arg {
-            "build" | "check" | "package" | "analyze" | "new" | "lsp" | "map" | "watch" | "test" | "pack" | "add" => {
+            "build" | "check" | "package" | "analyze" | "new" | "lsp" | "map" | "watch" | "test" | "pack" | "add" | "clean" => {
                 if command.is_some() {
                     return Parsed::Exit(usage(&format!("unexpected command `{arg}`")));
                 }
@@ -69,6 +75,15 @@ fn parse_args(args: &[String]) -> Parsed {
             }
             "--update-lock" => update_lock = true,
             "--force" => force = true,
+            "--with-db" => with_db = true,
+            "--dry-run" => dry_run = true,
+            "--wp" => {
+                i += 1;
+                match args.get(i) {
+                    Some(v) => wp_path = Some(PathBuf::from(v)),
+                    None => return Parsed::Exit(usage("--wp needs a WordPress root path")),
+                }
+            }
             "--tag" => {
                 i += 1;
                 match args.get(i) {
@@ -127,6 +142,9 @@ fn parse_args(args: &[String]) -> Parsed {
         write,
         format,
         force,
+        with_db,
+        dry_run,
+        wp_path,
         slug,
         tag,
         rest,
@@ -140,6 +158,29 @@ fn main() -> ExitCode {
         Parsed::Run(a) => *a,
     };
     let json = args.format == Format::Json;
+
+    if args.command == "clean" {
+        return match wpx_driver::clean_project(&args.project, args.wp_path.as_deref(), args.with_db, args.dry_run) {
+            Ok(report) => {
+                if !json {
+                    for a in &report.actions {
+                        eprintln!("clean: {a}");
+                    }
+                    eprintln!(
+                        "cleaned {} from {} ({})",
+                        report.slug,
+                        report.wp_root.display(),
+                        if report.with_db { "plugin + database" } else { "plugin only" }
+                    );
+                }
+                ExitCode::SUCCESS
+            }
+            Err(e) => {
+                eprintln!("error: {e}");
+                ExitCode::from(2)
+            }
+        };
+    }
 
     if args.command == "pack" {
         return match wpx_driver::pack::pack_library(&args.project) {
@@ -356,6 +397,7 @@ fn print_usage() {
         ("test", "check + build + lint generated PHP/JS"),
         ("pack", "pack a library project into dist/<slug>-<version>.zip"),
         ("add", "add a path/git dependency to wpx.toml"),
+        ("clean", "uninstall the plugin from a WP site (--with-db drops its tables)"),
     ] {
         outln(&format!("  {name:<8} {desc}"));
     }
@@ -369,6 +411,9 @@ fn print_usage() {
     outln("  --force           scaffold into an existing non-empty directory (new)");
     outln("  --slug SLUG       override the derived slug (new)");
     outln("  --tag TAG         pin a git dependency by tag (add)");
+    outln("  --wp PATH         WordPress root for clean (default: search upward)");
+    outln("  --with-db         clean also drops plugin tables (clean)");
+    outln("  --dry-run         print planned clean actions only (clean)");
     outln("  -h, --help        show this help");
     outln("  -V, --version     show version");
     outln("");

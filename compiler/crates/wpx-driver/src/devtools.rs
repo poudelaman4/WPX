@@ -8,6 +8,8 @@ use std::time::Duration;
 
 use wpx_diagnostics::{exit_code, Diagnostic};
 
+use wpx_wpir::wpir::WDecl;
+
 use crate::build::{build_project, BuildOptions};
 use crate::project::Project;
 
@@ -258,4 +260,132 @@ mod tests {
 
         let _ = std::fs::remove_dir_all(&dir);
     }
+}
+
+
+/// Report for `wpx clean` (plugin-only uninstall vs plugin + database).
+pub struct CleanReport {
+    pub slug: String,
+    pub tables: Vec<String>,
+    pub wp_root: PathBuf,
+    pub with_db: bool,
+    pub dry_run: bool,
+    pub actions: Vec<String>,
+}
+
+fn find_wp_root(start: &Path, override_path: Option<&Path>) -> Result<PathBuf, String> {
+    if let Some(p) = override_path {
+        return Ok(p.to_path_buf());
+    }
+    let mut dir = Some(start);
+    while let Some(d) = dir {
+        if d.join("wp-config.php").is_file() {
+            return Ok(d.to_path_buf());
+        }
+        dir = d.parent();
+    }
+    Err("could not find a WordPress root (no wp-config.php above the project); pass --wp <path>".to_string())
+}
+
+fn run_wp(wp_root: &Path, args: &[&str]) -> Result<String, String> {
+    let out = Command::new("wp")
+        .args(args)
+        .arg(format!("--path={}", wp_root.display()))
+        .output()
+        .map_err(|e| {
+            if e.kind() == std::io::ErrorKind::NotFound {
+                "wp-cli (`wp`) not found on PATH; install WP-CLI or pass --wp with a custom binary path via PATH".to_string()
+            } else {
+                e.to_string()
+            }
+        })?;
+    let stdout = String::from_utf8_lossy(&out.stdout).to_string();
+    if out.status.success() {
+        Ok(stdout)
+    } else {
+        Err(format!(
+            "wp {} failed: {}",
+            args.join(" "),
+            String::from_utf8_lossy(&out.stderr).trim()
+        ))
+    }
+}
+
+/// Uninstall the project's plugin from a WordPress site. With
+/// `with_db`, also drops the plugin's tables (the stored names from
+/// table models, prefixed) — for projects whose header does not set
+/// `drop_on_uninstall: true`, and for cleaning up after older builds.
+pub fn clean_project(
+    root: &Path,
+    wp_root_override: Option<&Path>,
+    with_db: bool,
+    dry_run: bool,
+) -> Result<CleanReport, String> {
+    let project = Project::load_with(root, true).map_err(|diags| {
+        diags
+            .first()
+            .map(|d| format!("cannot load project: {}: {}", d.code, d.message))
+            .unwrap_or_else(|| "cannot load project".to_string())
+    })?;
+    let slug = project.manifest.slug.clone();
+    let (resolved, types) = wpx_check::check_project_typed(&project.app_package_id, &project.packages)
+        .map_err(|ds| {
+            ds.first()
+                .map(|d| format!("project does not compile: {}: {}", d.code, d.message))
+                .unwrap_or_else(|| "project does not compile".to_string())
+        })?;
+    let program = wpx_wpir::lower_project(&resolved, &types);
+    let mut tables: Vec<String> = Vec::new();
+    for m in &program.modules {
+        for d in &m.decls {
+            if let WDecl::Model(mm) = d {
+                if matches!(mm.storage, wpx_ast::StorageKind::Table) {
+                    if let Some(t) = &mm.table {
+                        if !tables.contains(t) {
+                            tables.push(t.clone());
+                        }
+                    }
+                }
+            }
+        }
+    }
+    tables.sort();
+
+    let wp_root = find_wp_root(&project.root, wp_root_override)?;
+    let mut actions: Vec<String> = Vec::new();
+    let mut report = CleanReport {
+        slug: slug.clone(),
+        tables: tables.clone(),
+        wp_root: wp_root.clone(),
+        with_db,
+        dry_run,
+        actions: Vec::new(),
+    };
+
+    let deactivate = format!("wp plugin deactivate {slug}");
+    let uninstall = format!("wp plugin uninstall {slug}");
+    if dry_run {
+        report.actions = vec![deactivate, uninstall];
+        if with_db {
+            report.actions.push(format!("drop tables: {}", tables.join(", ")));
+        }
+        return Ok(report);
+    }
+
+    let _ = run_wp(&wp_root, &["plugin", "deactivate", &slug]);
+    actions.push(deactivate);
+    run_wp(&wp_root, &["plugin", "uninstall", &slug])?;
+    actions.push(uninstall);
+
+    if with_db && !tables.is_empty() {
+        let prefix = run_wp(&wp_root, &["eval", "echo $GLOBALS['wpdb']->prefix;"])?
+            .trim()
+            .to_string();
+        let drops: Vec<String> = tables.iter().map(|t| format!("`{prefix}{t}`")).collect();
+        let code = format!("global $wpdb; $wpdb->query(\"DROP TABLE IF EXISTS {}\");", drops.join(", "));
+        run_wp(&wp_root, &["eval", &code])?;
+        actions.push(format!("dropped tables: {}", drops.join(", ")));
+    }
+    report.actions = actions;
+    Ok(report)
 }

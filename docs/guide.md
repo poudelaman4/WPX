@@ -205,6 +205,8 @@ in 8.x). Full-stack: every build also emits `assets/api/types.d.ts`
 | `wpx analyze [DIR]` | static query analysis (callsites, N+1 findings) |
 | `wpx map <file.php> <line>` | resolve a generated line to WPX source |
 | `wpx lsp` | language server over stdio (used by the VS Code extension) |
+| `wpx clean` | uninstall the plugin from a WP site (`--with-db` also drops its tables) |
+| `wpx pack` / `wpx add` | library bundles / dependency insertion (§8) |
 
 Common flags: `--project DIR`, `--format json` (or `--json`),
 `--update-lock`, `--no-write`. Exit codes: **0** success · **1**
@@ -276,7 +278,28 @@ activation is refused by design.
 | Type mismatch | E-WPX230 | read the hint span; literals need expected types |
 
 
-## 8. Packaging libraries and the ecosystem
+## 8. Cleaning up a site
+
+`wpx clean` removes the installed plugin from a WordPress site:
+
+```sh
+wpx clean --project . --wp /path/to/wordpress            # plugin only (tables remain)
+wpx clean --project . --wp /path/to/wordpress --with-db  # plugin + drop its tables
+wpx clean --project . --wp /path/to/wordpress --dry-run  # print the plan only
+```
+
+It deactivates, uninstalls, and (with `--with-db`) drops the tables
+named by your table models. The WP root is found by searching upward
+from the project for `wp-config.php` when `--wp` is omitted; `wp`
+(WP-CLI) must be on your `PATH`. On LocalWP sites, system WP-CLI also
+needs Local's MySQL socket (`-d mysqli.default_socket=…`), typically
+via a small `wp` shim (see `docs/validation.md`).
+
+Plugins can also self-clean: `drop_on_uninstall: true` in the header
+makes the generated uninstall hook drop table-model tables on any
+uninstall path.
+
+## 9. Packaging libraries and the ecosystem
 
 Libraries are packaged with `wpx pack` (in a library project):
 

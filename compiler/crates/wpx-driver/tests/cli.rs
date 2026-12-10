@@ -298,3 +298,57 @@ fn pack_and_add_library_flow() {
     let (code, _out, err) = wpx(&["add", "--project", &app_s, "mylib"]);
     assert_eq!(code, 2, "duplicate add must fail: {err}");
 }
+
+#[test]
+fn clean_modes_and_dry_run() {
+    use std::os::unix::fs::PermissionsExt;
+    let t = TempProject::new();
+    let dir_s = t.dir.to_string_lossy().to_string();
+
+    // Fake wp binary logging its invocations.
+    let bin_dir = t.dir.join("fakebin");
+    fs::create_dir_all(&bin_dir).unwrap();
+    let log = t.dir.join("wp.log");
+    let wp_shim = bin_dir.join("wp");
+    fs::write(
+        &wp_shim,
+        format!(
+            "#!/bin/bash\necho \"$@\" >> '{}'\nif [ \"$1\" = \"eval\" ]; then echo \"wp_\"; fi\n",
+            log.display()
+        ),
+    )
+    .unwrap();
+    fs::set_permissions(&wp_shim, fs::Permissions::from_mode(0o755)).unwrap();
+    let path_env = format!("{}:{}", bin_dir.display(), std::env::var("PATH").unwrap_or_default());
+
+    // Dry run: no wp invocations, plans shown.
+    let out = Command::new(env!("CARGO_BIN_EXE_wpx"))
+        .args(["clean", "--project", &dir_s, "--wp", &dir_s, "--dry-run"])
+        .env("PATH", &path_env)
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "dry-run clean: {}", String::from_utf8_lossy(&out.stderr));
+    assert!(!log.exists(), "dry run must not invoke wp");
+
+    // Plugin-only clean: deactivate + uninstall, no DROP.
+    let out = Command::new(env!("CARGO_BIN_EXE_wpx"))
+        .args(["clean", "--project", &dir_s, "--wp", &dir_s])
+        .env("PATH", &path_env)
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "clean: {}", String::from_utf8_lossy(&out.stderr));
+    let logged = fs::read_to_string(&log).unwrap();
+    assert!(logged.contains("plugin deactivate demo"), "{logged}");
+    assert!(logged.contains("plugin uninstall demo"), "{logged}");
+    assert!(!logged.contains("DROP TABLE"), "plugin-only must not drop: {logged}");
+
+    // --with-db adds the drop (TempProject has no models, so no tables:
+    // drop step is skipped but clean still succeeds).
+    let _ = fs::remove_file(&log);
+    let out = Command::new(env!("CARGO_BIN_EXE_wpx"))
+        .args(["clean", "--project", &dir_s, "--wp", &dir_s, "--with-db"])
+        .env("PATH", &path_env)
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "clean --with-db: {}", String::from_utf8_lossy(&out.stderr));
+}
