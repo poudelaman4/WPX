@@ -489,3 +489,40 @@ fn vendor_psr4_prefixes_are_rewritten() {
     assert!(statik.contains("'D' =>"), "static bucket relabelled:\n{statik}");
     assert!(statik.contains("'Demo\\\\Vendor\\\\Acme\\\\Lib\\\\' => 21,"), "static length corrected:\n{statik}");
 }
+
+#[test]
+fn admin_footer_filters_emitted_when_declared() {
+    let t = TempDir::new("adminfooter");
+    t.write("wpx.toml", r#"
+[package]
+kind = "app"
+name = "Demo"
+slug = "demo"
+version = "0.1.0"
+entry = "plugin.wpx"
+
+[dependencies]
+
+[admin]
+footer_text = "Built by Acme"
+footer_version = ""
+"#);
+    t.write("plugin.wpx", STRICT_SOURCE);
+    let out = build_project(t.path(), BuildOptions { update_lock: false, write: true });
+    assert_eq!(out.exit_code, 0, "build failed: {:?}", out.diagnostics.iter().map(|d| &d.code).collect::<Vec<_>>());
+    let boot = fs::read_to_string(t.path().join("dist/demo/demo.php")).unwrap();
+    assert!(boot.contains("add_filter('admin_footer_text'"), "footer_text filter missing:\n{boot}");
+    assert!(boot.contains("Built by Acme"), "footer text value:\n{boot}");
+    assert!(boot.contains("add_filter('update_footer'"), "footer_version filter missing:\n{boot}");
+}
+
+#[test]
+fn admin_footer_absent_by_default() {
+    let t = TempDir::new("adminfooterdefault");
+    t.write("wpx.toml", &strict_manifest(false));
+    t.write("plugin.wpx", STRICT_SOURCE);
+    let out = build_project(t.path(), BuildOptions { update_lock: false, write: true });
+    assert_eq!(out.exit_code, 0);
+    let boot = fs::read_to_string(t.path().join("dist/demo/demo.php")).unwrap();
+    assert!(!boot.contains("admin_footer_text"), "no footer filter expected by default");
+}

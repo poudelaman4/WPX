@@ -75,6 +75,8 @@ pub fn compile_with_manifest(
             })
             .unwrap_or_default(),
         vendor_autoload: manifest.map(|m| !m.composer_dependencies().is_empty()).unwrap_or(false),
+        admin_footer_text: manifest.and_then(|m| m.admin_footer_text.clone()),
+        admin_footer_version: manifest.and_then(|m| m.admin_footer_version.clone()),
     };
     let mut artifact = generate_with_options(&resolved, &program, &options);
     let api_version = resolved

@@ -50,6 +50,10 @@ pub struct GenOptions {
     pub assets: Vec<GenAsset>,
     /// Declare composer dependencies: require vendor/autoload.php when present.
     pub vendor_autoload: bool,
+    /// `[admin] footer_text`: replacement admin footer credit (Some("") hides it).
+    pub admin_footer_text: Option<String>,
+    /// `[admin] footer_version`: replacement footer version segment.
+    pub admin_footer_version: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -79,6 +83,8 @@ pub struct Gen {
     requires_plugins: Vec<(String, String)>,
     assets: Vec<GenAsset>,
     vendor_autoload: bool,
+    admin_footer_text: Option<String>,
+    admin_footer_version: Option<String>,
     drop_on_uninstall: bool,
     pkg_ns: HashMap<String, String>,
     symbol_pkg: HashMap<String, String>,
@@ -104,6 +110,8 @@ pub fn generate_with_options(
     gen.requires_plugins = options.requires_plugins.clone();
     gen.assets = options.assets.clone();
     gen.vendor_autoload = options.vendor_autoload;
+    gen.admin_footer_text = options.admin_footer_text.clone();
+    gen.admin_footer_version = options.admin_footer_version.clone();
     let mut files: Vec<GenFile> = Vec::new();
     for (path, contents) in helpers::helper_files(&gen.root_ns) {
         files.push(GenFile { path, contents });
@@ -325,6 +333,8 @@ impl Gen {
             requires_plugins: Vec::new(),
             assets: Vec::new(),
             vendor_autoload: false,
+            admin_footer_text: None,
+            admin_footer_version: None,
             drop_on_uninstall,
             pkg_ns,
             symbol_pkg,
@@ -559,6 +569,12 @@ impl Gen {
         out.push_str("require_once __DIR__ . '/wpx/vendor/Decimal.php';\n");
         out.push_str("require_once __DIR__ . '/wpx/vendor/Util.php';\n");
         out.push_str("require_once __DIR__ . '/wpx/vendor/Query.php';\n");
+        if let Some(text) = &self.admin_footer_text {
+            out.push_str(&format!("\\add_filter('admin_footer_text', static fn(): string => '{}');\n", escape_sq(text)));
+        }
+        if let Some(version) = &self.admin_footer_version {
+            out.push_str(&format!("\\add_filter('update_footer', static fn(): string => '{}');\n", escape_sq(version)));
+        }
         if self.vendor_autoload {
             out.push_str("if (\\file_exists(__DIR__ . '/vendor/autoload.php')) { require_once __DIR__ . '/vendor/autoload.php'; }\n");
         }

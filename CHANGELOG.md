@@ -4,6 +4,15 @@ All notable changes to WPX are documented here. This project follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) in spirit:
 sections are **Added / Changed / Fixed / Known limitations**.
 
+## [Unreleased]
+
+### Added
+
+- Manifest `[admin]` footer customization (`footer_text` /
+  `footer_version`) generating `admin_footer_text` / `update_footer`
+  filters — replace or hide the core admin footer credit and version
+  segment on every screen, including custom post types.
+
 ## [1.0.0] — 2026-12-10
 
 First stable release. WPX compiles `.wpx` programs to plain PHP and

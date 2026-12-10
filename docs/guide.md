@@ -230,6 +230,33 @@ Files under `assets/` are copied verbatim into the artifact
 (see §2): contexts are `frontend`, `admin`, and `editor`; scripts
 load in the footer; version stamps use the plugin version.
 
+### Admin footer credit
+
+Every admin screen (including custom post type screens) ends with
+core's "Thank you for creating with WordPress • Version x.y" footer.
+Replace or hide it from the manifest:
+
+```toml
+[admin]
+footer_text = "Built with WPX"   # empty string hides the credit
+footer_version = ""              # empty string hides the version segment
+```
+
+Generated bootstrap adds the corresponding `admin_footer_text` /
+`update_footer` filters (only for fields you declare). The footer's
+gray color is core CSS — restyle via an admin-context asset (§6):
+
+```toml
+[assets]
+styles = [
+    { handle = "app-admin", file = "assets/admin.css", context = "admin" },
+]
+```
+
+```css
+#footer-thankyou, #footer-upgrade { color: #50575e; }
+```
+
 ## 7. Runtime gates and troubleshooting
 
 Projects declaring `[requires.plugins]` generate a `Requires Plugins:`

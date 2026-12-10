@@ -67,6 +67,12 @@ pub struct Manifest {
     pub strict_capabilities: bool,
     /// `[assets]` enqueue declarations (root app only, 8.5/D-187).
     pub assets: Vec<AssetDecl>,
+    /// `[admin] footer_text`: replaces the core "Thank you for creating
+    /// with WordPress" credit (empty string hides it).
+    pub admin_footer_text: Option<String>,
+    /// `[admin] footer_version`: replaces the "Version x.y" admin footer
+    /// segment (empty string hides it).
+    pub admin_footer_version: Option<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -280,6 +286,32 @@ impl Manifest {
             }
         }
 
+        let (admin_footer_text, admin_footer_version) = match root.get("admin") {
+            None => (None, None),
+            Some(v) => {
+                let t = v
+                    .as_table()
+                    .ok_or_else(|| ManifestError::new("[admin] must be a table"))?;
+                let text = match t.get("footer_text") {
+                    None => None,
+                    Some(v) => Some(
+                        v.as_str()
+                            .ok_or_else(|| ManifestError::new("[admin] footer_text must be a string"))?
+                            .to_string(),
+                    ),
+                };
+                let version = match t.get("footer_version") {
+                    None => None,
+                    Some(v) => Some(
+                        v.as_str()
+                            .ok_or_else(|| ManifestError::new("[admin] footer_version must be a string"))?
+                            .to_string(),
+                    ),
+                };
+                (text, version)
+            }
+        };
+
         let output = root
             .get("build")
             .and_then(|v| v.as_table())
@@ -309,6 +341,8 @@ impl Manifest {
             output,
             strict_capabilities,
             assets,
+            admin_footer_text,
+            admin_footer_version,
         })
     }
 

@@ -25,3 +25,6 @@ output = "dist"
 styles = [
     { handle = "student-manager", file = "assets/site.css", context = "frontend" },
 ]
+
+[admin]
+footer_text = "Built with WPX"
