@@ -2975,9 +2975,13 @@ impl Gen {
                     if row_var.is_some() {
                         ctx.declare(&row_name, row_ty);
                     }
+                    lines.push(format!("{}{} .= '<table><tbody>';", indent, var));
                     lines.push(format!("{}foreach ({} as ${}) {{", indent, fetch_code, row_name));
+                    lines.push(format!("{}    {} .= '<tr>';", indent, var));
                     self.gen_template_items(body, ctx, &format!("{}    ", indent), var, lines);
+                    lines.push(format!("{}    {} .= '</tr>';", indent, var));
                     lines.push(format!("{}}}", indent));
+                    lines.push(format!("{}{} .= '</tbody></table>';", indent, var));
                     ctx.pop_scope();
                 }
                 WTemplateItem::Unsafe { raw } => {

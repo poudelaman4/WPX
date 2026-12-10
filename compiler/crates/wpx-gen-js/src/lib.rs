@@ -334,10 +334,11 @@ impl Emitter {
             WTemplateItem::Table { source, row_var, body } => {
                 let src = self.expr(source)?;
                 let body_code = self.template(body)?;
-                match row_var {
-                    Some(var) => Ok(format!("{}.map(function ({}) {{ return {}; }})", src, js_ident(var), body_code)),
-                    None => Ok(format!("{}.map(function () {{ return {}; }})", src, body_code)),
-                }
+                let mapped = match row_var {
+                    Some(var) => format!("{}.map(function ({}) {{ return createElement(\"tr\", null, {}); }})", src, js_ident(var), body_code),
+                    None => format!("{}.map(function () {{ return createElement(\"tr\", null, {}); }})", src, body_code),
+                };
+                Ok(format!("createElement(\"table\", null, createElement(\"tbody\", null, {}))", mapped))
             }
             WTemplateItem::Unsafe { .. } => Err(self.unsupported("unsafe php in edit templates")),
             WTemplateItem::Return { .. } => Err(self.unsupported("return inside an edit template")),

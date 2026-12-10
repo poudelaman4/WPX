@@ -10,7 +10,7 @@ function __wpx_escUrl(value) {
 
 function __wpx_edit_demo_card(attributes) {
   let rows = ["one", "two"];
-  return createElement("div", { "className": "card", "title": attributes.heading }, createElement("h2", null, attributes.heading), createElement("a", { "href": __wpx_escUrl(attributes.url) }, "Open"), createElement("ul", null, rows.map(function (item) { return createElement("li", null, item); })));
+  return createElement("div", { "className": "card", "title": attributes.heading }, createElement("h2", null, attributes.heading), createElement("a", { "href": __wpx_escUrl(attributes.url) }, "Open"), createElement("ul", null, createElement("table", null, createElement("tbody", null, rows.map(function (item) { return createElement("tr", null, createElement("li", null, item)); })))));
 }
 
 registerBlockType("demo/card", {

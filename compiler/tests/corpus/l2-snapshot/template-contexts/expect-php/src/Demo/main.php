@@ -124,7 +124,9 @@ function __wpx_admin_pages(): void
     $__wpx_out0 .= '>';
     $__wpx_out0 .= \esc_html(('All pages' ?? ''));
     $__wpx_out0 .= '</p>';
+    $__wpx_out0 .= '<table><tbody>';
     foreach (\Demo\Page::fetch(\Demo\WPX\Query::make(\Demo\Page::class)->limit(10)) as $page) {
+        $__wpx_out0 .= '<tr>';
         $__wpx_out0 .= '<td';
         $__wpx_out0 .= '>';
         $__wpx_out0 .= \esc_html(($page->title ?? ''));
@@ -161,7 +163,9 @@ function __wpx_admin_pages(): void
         $__wpx_out0 .= '>';
         $__wpx_out0 .= $page->body;
         $__wpx_out0 .= '</td>';
+        $__wpx_out0 .= '</tr>';
     }
+    $__wpx_out0 .= '</tbody></table>';
     echo $__wpx_out0;
 }
 

@@ -126,12 +126,16 @@ function __wpx_admin_students(): void
 {
     if (!\current_user_can('edit_posts')) { \wp_die('Forbidden', 403); }
     $__wpx_out0 = '';
+    $__wpx_out0 .= '<table><tbody>';
     foreach (\Demo\Student::fetch(\Demo\WPX\Query::make(\Demo\Student::class)->limit(10)) as $s) {
+        $__wpx_out0 .= '<tr>';
         $__wpx_out0 .= '<td';
         $__wpx_out0 .= '>';
         $__wpx_out0 .= __wpx_component_student_badge($s, 'gold');
         $__wpx_out0 .= '</td>';
+        $__wpx_out0 .= '</tr>';
     }
+    $__wpx_out0 .= '</tbody></table>';
     echo $__wpx_out0;
 }
 
